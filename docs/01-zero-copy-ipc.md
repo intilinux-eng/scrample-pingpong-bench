@@ -51,6 +51,9 @@ authority.
   The handler is triggered through a separate message-passing channel, so the latency of the handler
   path includes that notification.
 
+[05 LoLa internals](05-lola-internals.md) goes into the details: the slot status words, the
+notification channel, and what LoLa adds for safety.
+
 ## Consequences for the data type
 
 The data type lives in shared memory and is read by another process, so:

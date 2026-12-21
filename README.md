@@ -253,6 +253,7 @@ suggested reading order at the top.
 | [02 mw::com API cheat sheet](docs/02-mw-com-api-cheatsheet.md) | the calls the benchmark uses, next to their `ara::com` names, and what changed between versions |
 | [03 Benchmark design](docs/03-benchmark-design.md) | every measurement decision, and the mistake it avoids |
 | [04 Linux real-time tuning](docs/04-linux-realtime-tuning.md) | core isolation, `SCHED_FIFO`, memory locking, and how to check each one |
+| [05 LoLa internals](docs/05-lola-internals.md) | how S-CORE's shared-memory binding moves a sample without copying it, and what is special about it |
 | [Results log](docs/results-log.md) | measured runs, with what you need to know to trust them |
 
 To add a note, create `docs/NN-topic.md` and add a line here. I only keep notes on things that took
@@ -271,11 +272,12 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 ## Known issues
 
 - The benchmark needs about 100 MiB in `/dev/shm` (5 slots × 10 MiB × 2 topics).
-- Some shared-memory files can stay in `/dev/shm` after a run. It happens to the topic whose owner
-  stops while the other side is still subscribed: after a two-process run it's Topic_A
-  (`lola-*-0000000000006433-*`), after a one-process run Topic_B (`lola-*-0000000000006434-*`). They
-  don't break the next run. If no benchmark is running, you can delete them with
-  `rm /dev/shm/lola-*-000000000000643[34]-*`.
+- Some shared-memory files can stay in `/dev/shm` after a run. That's on purpose: LoLa only deletes a
+  topic's shared memory when no reader is connected any more, so that a reader can carry on, or
+  recover after a crash. After a two-process run it's Topic_A (`lola-*-0000000000006433-*`), after a
+  one-process run Topic_B (`lola-*-0000000000006434-*`). The next run replaces them by itself. If no
+  benchmark is running, you can also delete them with `rm /dev/shm/lola-*-000000000000643[34]-*`.
+  [docs/05](docs/05-lola-internals.md#built-to-survive-crashes) explains why.
 - At start-up you'll see `mw::log initialization error: ... No logging configuration files could be
   found`. The benchmark has no logging configuration, so `mw::log` just prints to the console. You
   can ignore it.

@@ -33,8 +33,9 @@ commented charts are on the [results page](https://intilinux-eng.github.io/scram
 - **FullEcho falls off the L3 cliff.** 2 MiB → 10 MiB is 5× the data but 8× the time (129 µs →
   1048 µs): about 50 GB/s effective while the buffers fit in L3, about 30 GB/s once they go to DRAM.
 - **The process boundary costs about 7 µs per round trip.** In one process mw::com calls local
-  receive handlers directly (`NotifyEventLocally`); across processes the notification goes through a
-  POSIX message queue. A control run with two cores per process (Master 2,3, Reflector 4,5;
+  receive handlers directly (`NotifyEventLocally`); across processes the notification went through a
+  POSIX message queue. That was true for `score_communication` 0.1.1, which this run used; since 0.6.0
+  it is a Unix domain socket on Linux (see [05](05-lola-internals.md#notifications-take-a-side-channel)). A control run with two cores per process (Master 2,3, Reflector 4,5;
   NoFill only, 3 repetitions) gave 14.0 µs at 64 B and 14.6 µs at 10 MiB, so core sharing is not the
   cause.
 - **Long tail from the normal scheduler.** NoFill one-way p50 is about 3.2 µs, p99.9 about 7 µs, but

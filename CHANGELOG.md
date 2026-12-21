@@ -11,9 +11,12 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
   the same machine. Its results will go into the [results log](docs/results-log.md) and the
   [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/), which still shows the run
   made at `score_communication` 0.1.1.
-- **Finding where the single-process speed-up comes from.** The notification path reads the same in
+- **Finding where the speed-up comes from.** In one process the notification path reads the same in
   both versions (it moved from `NotifyEventHandler` to `MessagePassingServiceInstance`, same
-  algorithm), so the next step is a `perf` profile of both binaries rather than more reading.
+  algorithm), so the next step there is a `perf` profile of both binaries rather than more reading.
+  Across processes the channel itself changed, from POSIX message queues (0.1.1) to Unix domain
+  sockets (0.6.0), see [docs/05](docs/05-lola-internals.md#notifications-take-a-side-channel). That is
+  a candidate for the smaller two-process gain.
 - **Upstream.** [eclipse-score/scrample](https://github.com/eclipse-score/scrample) still pins
   v0.5.0-alpha. Its update PRs stall (the repository has no CODEOWNERS and no owning team in the
   S-CORE project plan). The plan is to ask on the S-CORE channels whether scrample is still
@@ -21,8 +24,17 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 
 ## Unreleased
 
+### Added
+
+- [docs/05](docs/05-lola-internals.md): how LoLa moves a sample (slots, the 64-bit status word,
+  notifications, discovery, mixed criticality, crash recovery), checked against communication 0.7.0.
+
 ### Changed
 
+- The results log now says that the cross-process notification in the 2026-11-11 run went over POSIX
+  message queues (communication 0.1.1), and that 0.6.0 replaced them with Unix domain sockets.
+- The README explains that the files left in `/dev/shm` come from LoLa's crash recovery: shared memory
+  is only deleted when no reader is connected.
 - **S-CORE platform release v1.0.0** instead of v0.10.0: `score_communication` 0.6.0 → 0.7.0,
   `score_baselibs` 0.2.17 → 0.3.0, the versions in `known_good.json` of
   [reference_integration v1.0.0](https://github.com/eclipse-score/reference_integration/releases/tag/v1.0.0).
