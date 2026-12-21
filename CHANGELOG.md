@@ -37,6 +37,7 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 - No code change was needed. 0.7.0 removes `InitializeRuntime(argc, argv)` and the template
   overload of `InstanceSpecifier::Create`; the benchmark already used `RuntimeConfiguration{Path}`
   and `Create(std::string&&)`. The comments now say so.
+- README rewritten in plainer English, with Windows + WSL 2 as the main way to get started.
 - Built and smoke-tested in WSL 2 (Ubuntu 26.04, GCC 15.2, Bazel 8.8.2): both topologies complete,
   no failed echoes, and `BM_PingPong_NoFill` still fits O(1). WSL numbers are not measurements.
 
