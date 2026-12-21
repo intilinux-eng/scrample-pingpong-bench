@@ -34,8 +34,10 @@ and pays nothing for bytes it never looks at.
 
 `score::mw::com` is the communication middleware of Eclipse S-CORE. Its API follows AUTOSAR Adaptive
 `ara::com` (skeletons, proxies, events). Its shared-memory binding is known as LoLa. This is my
-understanding of that binding at `score_communication` 0.1.1; the design documents in the
-[communication repository](https://github.com/eclipse-score/communication) are the authority.
+understanding of that binding, written at `score_communication` 0.1.1; the calls it relies on are
+the same at 0.7.0 (see [02](02-mw-com-api-cheatsheet.md#what-changed-since-011)). The design
+documents in the [communication repository](https://github.com/eclipse-score/communication) are the
+authority.
 
 - **Slots.** For every event of a service instance the provider creates a fixed number of sample
   slots in a shared-memory segment (`numberOfSampleSlots` in the manifest). Each slot holds one

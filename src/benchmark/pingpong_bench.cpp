@@ -36,7 +36,7 @@
 //                         "exact same data back" flow and is O(N) by construction - the linear part
 //                         is application memory bandwidth, not the middleware.
 //
-// API usage follows score_communication v0.6.0 (S-CORE platform release v0.10.0).
+// API usage follows score_communication v0.7.0 (S-CORE platform release v1.0.0).
 //
 // ---------------------------------------------------------------------------------------------
 // How to read this file (learning guide)
@@ -60,7 +60,7 @@
 //   Sample    one value sent on an event. In LoLa it is a slot in a shared-memory pool.
 //   RTT       round-trip time: ping out and pong back. One-way latency is estimated as RTT / 2.
 
-// Learning note: the headers below fall into three groups.
+// Learning note: the headers below fall into four groups.
 //   - Google Benchmark: the measurement harness (iterations, statistics, JSON/CSV output).
 //   - score/mw/com: the middleware under test.
 //   - POSIX (<sys/mman.h>, <sys/resource.h>, <unistd.h>): mlockall(), getrlimit(), geteuid(),
@@ -261,6 +261,9 @@ bool StopRequested() noexcept
 // Learning note: an "instance specifier" is a logical name ("score/benchmark/topic_a"). The
 // manifest (mw_com_config.json) maps it to a concrete service type, instance id and binding (SHM).
 // The code never names shared-memory files or ids, so deployment can change without recompiling.
+//
+// Since score_communication v0.7.0, InstanceSpecifier::Create() only accepts a std::string rvalue,
+// so the string_view is turned into a temporary std::string first.
 
 template <typename SkeletonType>
 std::unique_ptr<SkeletonType> CreateAndOffer(const std::string_view specifier_name)
@@ -1014,8 +1017,8 @@ int main(int argc, char** argv)
     // that later call the receive handlers.
     //
     // RuntimeConfiguration(Path) takes the manifest path directly. It is unchanged from
-    // score_communication v0.1.1 to v0.6.0, unlike the argc/argv overload: its argument type
-    // changed (score::StringLiteral no longer exists) and it is deprecated since v0.5.0.
+    // score_communication v0.1.1 to v0.7.0, unlike the argc/argv overload: it was deprecated in
+    // v0.5.0 and removed in v0.7.0 (the command-line form now takes a span of zstring_view).
     score::mw::com::runtime::InitializeRuntime(
         score::mw::com::runtime::RuntimeConfiguration{score::filesystem::Path{options.manifest}});
 

@@ -6,11 +6,11 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 
 ## Work in progress
 
-- **Measuring S-CORE v0.10.0 against v0.5.0-alpha.** A first A/B pass (both binaries alternated on
-  the same machine, same settings) is summarised under [Unreleased](#unreleased). A second pass with
-  the exact binary of this branch is running. Its results will go into the
-  [results log](docs/results-log.md) and the [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/),
-  which still shows the run made at `score_communication` 0.1.1.
+- **Measuring S-CORE v1.0.0.** The first A/B pass compared v0.10.0 with v0.5.0-alpha (see
+  [2026-11-14](#2026-11-14)). The next pass should add v1.0.0, alternated with the older binaries on
+  the same machine. Its results will go into the [results log](docs/results-log.md) and the
+  [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/), which still shows the run
+  made at `score_communication` 0.1.1.
 - **Finding where the single-process speed-up comes from.** The notification path reads the same in
   both versions (it moved from `NotifyEventHandler` to `MessagePassingServiceInstance`, same
   algorithm), so the next step is a `perf` profile of both binaries rather than more reading.
@@ -20,6 +20,34 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
   maintained before offering the fixes found here.
 
 ## Unreleased
+
+### Changed
+
+- **S-CORE platform release v1.0.0** instead of v0.10.0: `score_communication` 0.6.0 → 0.7.0,
+  `score_baselibs` 0.2.17 → 0.3.0, the versions in `known_good.json` of
+  [reference_integration v1.0.0](https://github.com/eclipse-score/reference_integration/releases/tag/v1.0.0).
+- `rules_python` 1.8.5 → 1.9.0, the version communication 0.7.0 resolves to. `platforms` and
+  `rules_cc` stay where they were.
+- Bazel 8.6.0 → 8.8.2, the version reference_integration uses. communication 0.7.0 supports 8.6.0
+  to 8.8.2; Bazel 9 is not supported.
+- VS Code validates the manifest against the 0.7.0 schema. It only adds an optional `e2e` block, so
+  the manifest needed no change.
+- [docs/02](docs/02-mw-com-api-cheatsheet.md) is checked against 0.7.0; its version table has a
+  0.7.0 column.
+- No code change was needed. 0.7.0 removes `InitializeRuntime(argc, argv)` and the template
+  overload of `InstanceSpecifier::Create`; the benchmark already used `RuntimeConfiguration{Path}`
+  and `Create(std::string&&)`. The comments now say so.
+- Built and smoke-tested in WSL 2 (Ubuntu 26.04, GCC 15.2, Bazel 8.8.2): both topologies complete,
+  no failed echoes, and `BM_PingPong_NoFill` still fits O(1). WSL numbers are not measurements.
+
+### Removed
+
+- The `rules_boost` and `trlc` overrides in `MODULE.bazel`. communication 0.7.0 takes Boost from
+  the registry's `boost.*` modules and asks for `trlc` 3.1.2, which is in the Bazel Central Registry.
+  This also removes the one dependency that followed a moving branch (`rules_boost` master), so two
+  builds of the same commit now get the same sources.
+
+## 2026-11-14
 
 ### Changed
 

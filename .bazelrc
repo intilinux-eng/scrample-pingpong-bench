@@ -17,7 +17,7 @@ common --registry=https://bcr.bazel.build
 
 # Feature flags the S-CORE modules need on a plain Linux host. Since score_communication 0.6.0,
 # use_typedshmd lives in score_communication and the tracing stub is selected in score_baselibs
-# (same spelling as reference_integration v0.10.0).
+# (same spelling as reference_integration v1.0.0, unchanged since v0.10.0).
 build:_common --@score_baselibs//score/mw/log/flags:KRemote_Logging=False
 build:_common --@score_communication//score/memory/shared/flags:use_typedshmd=False
 build:_common --@score_baselibs//score/analysis/tracing/generic_trace_library:implementation=@score_baselibs//score/analysis/tracing/generic_trace_library/stub_implementation
