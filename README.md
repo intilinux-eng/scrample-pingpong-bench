@@ -196,6 +196,18 @@ You can change its settings with environment variables:
 Anything else you put on the command line goes straight to Google Benchmark, for example
 `src/benchmark/run_benchmark.sh --benchmark_filter='BM_PingPong/'`.
 
+### Comparing S-CORE versions
+
+```bash
+tools/ab_benchmark.sh v0.5.0-alpha=4f2c959 v0.10.0=ff41bd7 v1.0.0=HEAD
+BENCH_MODE=split tools/ab_benchmark.sh v0.10.0=ff41bd7 v1.0.0=HEAD
+```
+
+Each argument is a label and a commit of this repository (or an existing binary). The script builds
+every commit with its own S-CORE versions but with today's benchmark source, waits for the machine to
+calm down, and then runs the versions in turns. The result is a Markdown table that says "within noise"
+where the rounds of two versions overlap. The options are listed at the top of the script.
+
 ## Dev container
 
 If you'd rather use Docker: install the *Dev Containers* extension in VS Code and run *Dev
@@ -236,6 +248,7 @@ src/benchmark/
 docs/                       my notes (see below)
 site/                       the results page, published on GitHub Pages
 tools/summarise_results.py  turns Google Benchmark JSON into the page's data and Markdown tables
+tools/ab_benchmark.sh       runs several S-CORE versions in turns; compare_ab.py makes the tables
 MODULE.bazel, .bazelrc      S-CORE dependencies and build flags
 CHANGELOG.md                what changed, and what's in progress
 .vscode/, .devcontainer/    VS Code tasks, debugger, IntelliSense, container

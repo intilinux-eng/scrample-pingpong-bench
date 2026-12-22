@@ -26,6 +26,10 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 
 ### Added
 
+- `tools/ab_benchmark.sh`: builds the same benchmark source against two or more S-CORE versions and
+  runs them interleaved, in single or split mode. `tools/compare_ab.py` turns the runs into tables and
+  only reports a change when the ranges of the rounds do not overlap. CI smoke-tests both.
+- `run_benchmark.sh` warns when the load average is 1 or more after the build.
 - [docs/05](docs/05-lola-internals.md): how LoLa moves a sample (slots, the 64-bit status word,
   notifications, discovery, mixed criticality, crash recovery), checked against communication 0.7.0.
 
@@ -52,6 +56,14 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 - README rewritten in plainer English, with Windows + WSL 2 as the main way to get started.
 - Built and smoke-tested in WSL 2 (Ubuntu 26.04, GCC 15.2, Bazel 8.8.2): both topologies complete,
   no failed echoes, and `BM_PingPong_NoFill` still fits O(1). WSL numbers are not measurements.
+
+### Fixed
+
+- The Master reads the clock before it takes the handler lock, so a sample no longer includes a wait
+  for the previous handler call. This changes what is measured, so compare new runs with new runs.
+- In two-process mode the Reflector exits with an error if it failed to echo a ping, and
+  `run_benchmark.sh` and CI check it. Until now only the one-process mode did.
+- A comment in `main()` said the files in `/dev/shm` are always removed. Some stay on purpose.
 
 ### Removed
 

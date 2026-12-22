@@ -116,6 +116,12 @@ echo ">> bazel build -c opt --config=${BAZEL_CONFIG} ${TARGET}"
 bazel build -c opt --config="${BAZEL_CONFIG}" "${TARGET}"
 [[ -x "${BINARY}" ]] || die "build succeeded but ${BINARY} is missing"
 
+# A build that was not cached leaves the machine hot and busy, which shows up in p99.9 and max.
+read -r load _ </proc/loadavg
+if ((${load%.*} >= 1)); then
+    warn "load average is ${load}; for clean tails wait until it drops below 1 and run again"
+fi
+
 # --- Run ------------------------------------------------------------------------
 
 # "env" is a no-op prefix that keeps the command arrays below uniform when already root.
@@ -136,14 +142,16 @@ benchmark_args=(
     "$@"
 )
 
+# Stops the Reflector, if there is one, and returns its exit status (non-zero after failed echoes).
 reflector_pid=""
-cleanup() {
-    if [[ -n "${reflector_pid}" ]]; then
-        "${privileged[@]}" kill -TERM "${reflector_pid}" 2>/dev/null || true
-        wait "${reflector_pid}" 2>/dev/null || true
-    fi
+stop_reflector() {
+    local pid="${reflector_pid}"
+    reflector_pid=""
+    [[ -n "${pid}" ]] || return 0
+    "${privileged[@]}" kill -TERM "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null
 }
-trap cleanup EXIT
+trap 'stop_reflector || true' EXIT
 
 status=0
 if [[ "${MODE}" == "single" ]]; then
@@ -158,6 +166,13 @@ else
 
     "${privileged[@]}" taskset -c "${MASTER_CORE}" chrt -f "${RT_PRIO}" \
         "${BINARY}" --role=master "${common_args[@]}" "${benchmark_args[@]}" || status=$?
+
+    reflector_status=0
+    stop_reflector || reflector_status=$?
+    if ((reflector_status != 0)); then
+        warn "the reflector exited with status ${reflector_status}"
+        ((status != 0)) || status="${reflector_status}"
+    fi
 fi
 
 # The result file was written by root; hand it back to the invoking user.

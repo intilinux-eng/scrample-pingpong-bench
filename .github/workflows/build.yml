@@ -69,6 +69,18 @@ jobs:
           "${BINARY}" --role=master --service_instance_manifest="${manifest}" \
             --benchmark_min_time=0.2s \
             --benchmark_out=benchmark_results/ci_split.json --benchmark_out_format=json
+          # The Reflector exits with an error if it failed to echo a ping.
+          kill -TERM "${reflector_pid}"
+          wait "${reflector_pid}"
+
+      # The same binary under two labels: this tests the script, the "difference" means nothing.
+      - name: Smoke test, A/B script
+        run: |
+          for mode in single split; do
+            BENCH_CORES=0,1 BENCH_MODE="${mode}" BENCH_RT=1 BENCH_ROUNDS=2 BENCH_MIN_TIME=0.05s BENCH_SETTLE=0 \
+              BENCH_OUT_DIR="benchmark_results/ci_ab_${mode}" \
+              tools/ab_benchmark.sh "a=${BINARY}" "b=${BINARY}"
+          done
 
       - name: Upload smoke test output
         if: always()
