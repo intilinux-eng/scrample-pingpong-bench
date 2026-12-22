@@ -20,6 +20,7 @@ commented charts are on the [results page](https://intilinux-eng.github.io/scram
 | Governor | powersave (amd-pstate, EPP `balance_performance`) |
 | Topology | single process on cores 2,3 / two processes, Master core 2, Reflector core 3; `SCHED_OTHER` via `taskset`, no `chrt` |
 | cyclictest max | not measured |
+| Load average at start | 8.4 (single process), 2.8 (two processes): the machine was not idle, one more reason not to trust the tails |
 | Repetitions | 5; every value below is the median over the repetitions |
 | Raw data | `benchmark_results/linux_single.json`, `benchmark_results/linux_split.json` (local, untracked); condensed in [`site/data/results.json`](../site/data/results.json) |
 
@@ -141,6 +142,7 @@ commented charts are on the [results page](https://intilinux-eng.github.io/scram
 | Governor | <performance / ...> |
 | Topology | single process / two processes, cores <a>,<b>, SCHED_FIFO <prio> |
 | cyclictest max | <µs, 60 s run on the same cores> |
+| Load average at start | <from the JSON `context`, should be below 1> |
 | Raw data | `benchmark_results/<file>.json` |
 
 ### BM_PingPong (transfer only)

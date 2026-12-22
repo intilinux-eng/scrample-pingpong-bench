@@ -31,8 +31,10 @@ out. The no-fill variant was added after the first results; section 12 has the r
 
 - **Start:** immediately before `Send()` in `BM_PingPong`, after the payload has been written.
   Writing N bytes is the application's work, not the transport's.
-- **End:** in the Master's receive handler, before it reads the sample and before the benchmark
-  thread is woken through the condition variable. Waking the benchmark thread is harness overhead.
+- **End:** the first statement of the Master's receive handler, before it takes the handler lock
+  (section 11), reads the sample, or wakes the benchmark thread. All three are harness overhead.
+  Until December 2026 the clock was read after the lock, so a sample could include a wait for the
+  previous handler call to return. Runs from before that change are not strictly comparable.
 
 Still inside the measurement: the notification that triggers each receive handler, twice per round
 trip. That is a real part of event-driven `mw::com` latency and belongs there.
