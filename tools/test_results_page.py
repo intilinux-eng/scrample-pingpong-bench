@@ -52,7 +52,7 @@ def write_machine(folder: Path, new_release: float, rounds: int = 6, **context) 
 
 
 class ResultsPage(unittest.TestCase):
-    """The data file of the page, made from the files of a few machines."""
+    """The data file of the page, made from the files of three machines."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -71,8 +71,12 @@ class ResultsPage(unittest.TestCase):
             results_page.main()
         return json.loads(out.read_text(encoding="utf-8")), printed.getvalue()
 
-    def test_every_number_comes_from_the_raw_files(self):
-        page, _ = self.make_page(self.machine(1, 0.5), self.machine(2, 0.6))
+    def make_usual_page(self) -> tuple[dict, str]:
+        """The new release takes 50, 60 and 90 % of the time of the old one."""
+        return self.make_page(self.machine(1, 0.5), self.machine(2, 0.6), self.machine(3, 0.9))
+
+    def test_one_machine(self):
+        page, _ = self.make_usual_page()
         self.assertEqual((page["date"], page["releases"], page["rounds"]), ("2026-12-30", ["old", "new"], 6))
         self.assertEqual([size["label"] for size in page["sizes"]], ["64 B", "512 B"])
 
@@ -84,47 +88,54 @@ class ResultsPage(unittest.TestCase):
         self.assertEqual(new["p50_change"], [-0.5, -0.5, -0.5])
         self.assertEqual(new["p50_step"], [-0.5, -0.5, -0.5])  # there are only two releases, so it is the same
         self.assertNotIn("p50_change", old)
-        self.assertEqual(page["machines"][1]["releases"]["split-polling"]["new"]["p50_change"][0], -0.4)
 
-    def test_the_charts_show_the_median_of_all_machines(self):
-        page, _ = self.make_page(self.machine(1, 0.5), self.machine(2, 0.6), self.machine(3, 0.9))
-        new = page["middle"]["releases"]["split-polling"]["new"]
-        self.assertEqual((new["p50"], new["p50_all"], new["p50_change"]), ([1.242, 1.242], 1.242, -0.4))
-        copying = page["middle"]["tests"]["two processes, polling"]["BM_PingPong_FullEcho"]
+    def test_all_machines(self):
+        page, _ = self.make_usual_page()
+        new = page["all_machines"]["releases"]["split-polling"]["new"]
+        self.assertEqual((new["p50"], new["p50_all"]), ([1.242, 1.242], 1.242))  # the median, from machine 2
+        mean, low, high = new["p50_change"]
+        self.assertAlmostEqual(mean, (0.5 * 0.6 * 0.9) ** (1 / 3) - 1, places=4)
+        self.assertTrue(low < -0.5 and high > -0.1)  # three machines that disagree show little
+        copying = page["all_machines"]["tests"]["two processes, polling"]["BM_PingPong_FullEcho"]
         self.assertEqual(copying, {"p50": [3.0, 900.0], "p99": [6.0, None]})
 
     def test_the_printed_tables(self):
-        _, printed = self.make_page(self.machine(1, 0.5), self.machine(2, 0.6), self.machine(3, 0.9))
+        _, printed = self.make_usual_page()
         # All machines in one line: the median of the times, the range of the changes.
         self.assertIn("| Two processes, polling | 2.07 µs | 1.24 µs | −50.0 … −10.0 % | 0.30 µs |", printed)
         # Every machine in a line of its own.
         self.assertIn("| 2 | 2.07 µs | 1.24 µs, −40.0 % (−40.0 … −40.0) |", printed)
+        self.assertIn("| all | 2.07 µs | 1.24 µs, ≈ −35.4 %", printed)
         self.assertIn("3 × Test CPU", printed)
 
     def test_other_tests_and_missing_percentiles(self):
-        page, _ = self.make_page(self.machine(1))
+        page, _ = self.make_usual_page()
         copying = page["machines"][0]["tests"]["two processes, polling"]["BM_PingPong_FullEcho"]
         self.assertEqual(copying, {"p50": [3.0, 900.0], "p99": [6.0, None]})
 
     def test_links_to_the_raw_files_work_from_the_page(self):
-        page, _ = self.make_page(self.machine(1))
+        page, _ = self.make_usual_page()
         raw = page["machines"][0]["raw"]
         self.assertEqual(raw, [f"raw/machine-1/{name}.json"
                                for name in ("releases", "baseline_split_polling", "mwcom_split_polling")])
         self.assertTrue(all((self.data / path).is_file() for path in raw))
 
     def test_the_script_has_the_same_data(self):
-        page, _ = self.make_page(self.machine(1))
+        page, _ = self.make_usual_page()
         script = (self.data / "results.js").read_text(encoding="utf-8")
         self.assertEqual(json.loads(script.removeprefix("window.RESULTS = ").rstrip(";\n")), page)
 
     def test_different_machines_are_refused(self):
         with self.assertRaisesRegex(SystemExit, "cpu_model differs: Other CPU, Test CPU"):
-            self.make_page(self.machine(1), self.machine(2, cpu_model="Other CPU"))
+            self.make_page(self.machine(1), self.machine(2), self.machine(3, cpu_model="Other CPU"))
+
+    def test_too_few_machines_are_refused(self):
+        with self.assertRaisesRegex(SystemExit, "2 machines are not enough"):
+            self.make_page(self.machine(1), self.machine(2))
 
     def test_too_few_rounds_are_refused(self):
         with self.assertRaisesRegex(SystemExit, "too few rounds"):
-            self.make_page(self.machine(1, rounds=2))
+            self.make_page(self.machine(1, rounds=2), self.machine(2), self.machine(3))
 
 
 if __name__ == "__main__":

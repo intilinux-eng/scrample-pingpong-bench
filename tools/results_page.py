@@ -26,6 +26,7 @@ entry for docs/results-log.md. Its first table is the one in README.md.
 
 import argparse
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -54,9 +55,17 @@ MACHINE_CONTEXT = ("cpu_model", "num_cpus", "kernel", "compiler", "cpus_isolated
 # What has to be the same on all machines, or their results do not belong together.
 SAME_EVERYWHERE = ("cpu_model", "num_cpus", "compiler", "commit")
 
+# What a single machine shows may be a quirk of that machine.
+FEWEST_MACHINES = 3
+
 
 def microseconds(nanoseconds: float) -> float:
     return round(nanoseconds / 1000.0, 3)
+
+
+def interval(changes: list[float]) -> list[float]:
+    """[mean, low, high] as fractions, from logarithms: one for each round, or one for each machine."""
+    return [round(value, 6) for value in ab.confidence_interval(changes)]
 
 
 # --- condensing -------------------------------------------------------------------------------------
@@ -77,7 +86,7 @@ def condense_releases(path: Path) -> dict:
         changes = ab.change_over_all_sizes(values_by_size, before, after)
         if len(changes) < 3:
             raise SystemExit(f"{path}: too few rounds have both {before} and {after}, measure longer")
-        return [round(value, 4) for value in ab.confidence_interval(list(changes.values()))]
+        return interval(list(changes.values()))
 
     condensed: dict = {}
     for configuration in dict.fromkeys(result["configuration"] for result in results):
@@ -141,19 +150,26 @@ def middle(values: list):
     return None if None in values else round(statistics.median(values), 4)
 
 
-def middle_machine(machines: list[dict]) -> dict:
-    """What the charts show: for every value the median of all machines, so that no single machine decides."""
+def condense_all_machines(machines: list[dict]) -> dict:
+    """What the charts and the text of the page show, in the same form as for one machine.
+
+    A time is the median of all machines, so that no single one decides. A change is the mean of all machines, and in
+    its confidence interval every machine counts as one observation.
+    """
     combined = middle([{"releases": machine["releases"], "tests": machine["tests"]} for machine in machines])
-    for by_release in combined["releases"].values():
-        for entry in by_release.values():
+    for configuration, by_release in combined["releases"].items():
+        for release, entry in by_release.items():
             for key in entry:
                 if key.endswith(("_change", "_step")):
-                    entry[key] = entry[key][0]  # the interval of one machine says nothing about all of them
+                    entry[key] = interval([math.log1p(machine["releases"][configuration][release][key][0])
+                                           for machine in machines])
     return combined
 
 
 def condense(folders: list[Path], page_folder: Path) -> dict:
     """The whole data file. Refuses machines that cannot be compared with each other."""
+    if len(folders) < FEWEST_MACHINES:
+        raise SystemExit(f"{len(folders)} machines are not enough, at least {FEWEST_MACHINES} are needed")
     releases, results = ab.load(folders[0] / "releases.json")
     machines = [condense_machine(folder, page_folder) for folder in folders]
     for key in SAME_EVERYWHERE:
@@ -167,7 +183,7 @@ def condense(folders: list[Path], page_folder: Path) -> dict:
         "sizes": [{"bytes": size, "label": summarise_results.size_label(size)}
                   for size in sorted(int(row["payload_bytes"]) for row in results[0]["benchmarks"]
                                      if row["run_name"].startswith(TRANSFER + "/"))],
-        "middle": middle_machine(machines),
+        "all_machines": condense_all_machines(machines),
         "machines": machines,
     }
 
@@ -185,9 +201,9 @@ def summary(page: dict) -> str:
     """One table for all machines together: the median of their times, and the range of their changes."""
     newest = page["releases"][-1]
     rows = []
-    for configuration, by_release in page["middle"]["releases"].items():
+    for configuration, by_release in page["all_machines"]["releases"].items():
         name = ab.CONFIGURATIONS[configuration]
-        without = page["middle"]["tests"][name][WITHOUT_MW_COM[configuration]]["p50"][0]
+        without = page["all_machines"]["tests"][name][WITHOUT_MW_COM[configuration]]["p50"][0]
         digits = 1 if by_release[newest]["p50_all"] >= 10 else 2
         rows.append([name.capitalize()] +
                     [f"{by_release[release]['p50_all']:.{digits}f} µs" for release in page["releases"]] +
@@ -219,12 +235,13 @@ def log_entry(page: dict, page_folder: Path) -> str:
     lines += [f"| {name} | {value} |" for name, value in facts.items()]
     lines += ["", "All machines together: the median of their times, and the range of their changes.", ""]
     lines += [summary(page)]
-    lines += [f"Each machine on its own, with the change against {first} and its 95 % confidence interval:", ""]
+    lines += [f"Each machine on its own, with the change against {first} and its 95 % confidence interval. In the last",
+              "row every machine counts as one observation.", ""]
     for configuration in machines[0]["releases"]:
         rows = []
-        for number, machine in enumerate(machines, start=1):
+        for name, machine in [*enumerate(machines, start=1), ("all", page["all_machines"])]:
             reference, *newer = (machine["releases"][configuration][release] for release in page["releases"])
-            rows.append([str(number), f"{reference['p50_all']:.2f} µs"] +
+            rows.append([str(name), f"{reference['p50_all']:.2f} µs"] +
                         [f"{entry['p50_all']:.2f} µs, {ab.describe_interval(entry['p50_change'])}" for entry in newer])
         lines += [f"**{ab.CONFIGURATIONS[configuration].capitalize()}**", ""]
         lines += summarise_results.markdown_table(["Machine", first, *others], rows)
