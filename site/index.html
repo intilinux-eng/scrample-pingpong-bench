@@ -5,14 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How long does a message take with score::mw::com?</title>
 <meta name="description" content="Round-trip times of score::mw::com, the middleware of Eclipse S-CORE, on ARM64, for three releases, explained in plain words.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="How long does a message take with score::mw::com?">
+<meta property="og:description" content="Round-trip times of the middleware of Eclipse S-CORE on ARM64, for three releases, explained in plain words.">
+<meta property="og:url" content="https://intilinux-eng.github.io/scrample-pingpong-bench/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 5h9M8 2l3 3-3 3M14 11H5M8 8l-3 3 3 3' fill='none' stroke='%232a78d6' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main>
 
 <!--
-  No number in the text of this page is typed by hand. <b data-value="..."> is filled in by the script at the end, from
-  data/arm64.js. That file is written by tools/results_page.py, from the raw files in data/raw/.
+  No measured number in the text of this page is typed by hand. <b data-value="..."> is filled in by the script at the end,
+  from data/results.js. That file is written by tools/results_page.py, from the raw files in data/raw/. The sentences around
+  the numbers are typed, so read them again after every new run.
 -->
 
 <header>
@@ -51,8 +57,8 @@ two processes, each direction takes about half of it.</p>
   much sooner, but it keeps one CPU core busy all the time.</li>
 </ul>
 <p>Every test repeats the round trip many thousand times. The page shows the <strong>median</strong>: half of the round
-trips were faster, half were slower. Three machines did all of this at the same time. The charts and the text use the
-numbers of the first one, an <span data-value="cpu"></span>. Section 4 has all three.</p>
+trips were faster, half were slower. <span data-value="Machines"></span> equal machines with an <span data-value="cpu"></span>
+did all of this at the same time. The charts and the text show the middle one of their results. Section 4 has all of them.</p>
 
 <h2>1. A big message takes as long as a small one</h2>
 <div class="card">
@@ -96,10 +102,10 @@ Linux offers to wake up another program or to share a variable with it.</p>
 </div>
 <p>From <span data-value="oldest"></span> to <span data-value="newest"></span> a round trip became shorter by
 <b data-value="saved-polling"></b> when polling, and by <b data-value="saved-single"></b> and <b data-value="saved-split"></b>
-when sleeping. In microseconds the three are close to each other. In percent they are far apart, because sleeping takes so
-much longer anyway. On the other two machines the savings were <span data-value="saved-elsewhere"></span>.</p>
+when sleeping, in one process and in two. In microseconds the three are close to each other. In percent they are far apart,
+because sleeping takes so much longer anyway.</p>
 <p>Most of this came with <span data-value="previous"></span>. The step from there to <span data-value="newest"></span> is
-small, and when the programs sleep it is hardly larger than the noise. The tables in section 4 show both.</p>
+small. It shows when the programs poll and in one process that sleeps, but not in two. The tables in section 4 have both.</p>
 <div class="lesson"><span class="tag">What this tells</span>
 <p>The wake-up call hardly changed. Most of the time was saved in the part that all three have in common: how mw::com finds
 its way through the shared memory. In v0.5.0-alpha it worked out every address anew, from a so-called offset pointer. Later
@@ -108,40 +114,38 @@ on LoLa</a>, the part of mw::com that does this, have the details.</p></div>
 
 <h2>4. How far can you trust these numbers?</h2>
 <p><strong>The differences between the releases: yes.</strong> The releases took turns, <span data-value="rounds"></span>
-rounds, each round in a different order. If the machine was slow for a moment, it was slow for all of them. And three
-machines did all of this on their own:</p>
+rounds, and the order changed from round to round. If the machine was slow for a moment, it was slow for all of them. And
+<span data-value="machines"></span> machines did all of this on their own:</p>
 <div class="table-wrap" id="table-change"></div>
 <div class="table-wrap" id="table-step"></div>
 <p>The numbers in brackets are the <strong>95 % confidence interval</strong>: the range in which the true value most likely
-lies. A ≈ means that zero is inside, so no difference was shown.</p>
-<p><strong>The times in microseconds: only as a rough guide.</strong> These are virtual machines that GitHub shares between
-many users. On your board the times will be different.</p>
+lies. A ≈ means that zero is inside, so no difference was shown. The last row takes all machines together, and each of them
+counts once.</p>
+<p><strong>The times in microseconds: only as a rough guide.</strong> These are virtual machines that share a computer with
+others. On your board the times will be different.</p>
 <p><strong>The slowest case: no.</strong> For a brake, the worst round trip counts and not the typical one. To find it you
-need a machine of your own, prepared for real time, and hours of measuring.</p>
+need a computer that does nothing else, prepared for real time, and hours of measuring.</p>
 
 <h2>5. All numbers, and how to repeat them</h2>
-<p>Everything was measured by GitHub, on its ARM64 machines, by a workflow in this repository. Anyone can start it in a copy
-of the repository: <em>Actions</em>, <em>compare releases</em>, <em>Run workflow</em>. It takes about half an hour and costs
-nothing in a public repository. On your own Linux machine the same works with three commands:</p>
-<pre><code>tools/ab.py build                     # compile every release
-tools/ab.py run                       # measure them in turns
-tools/ab.py compare ab/runs/&lt;time&gt;    # print the differences</code></pre>
-<div class="seg" role="group" aria-label="Machine for the tables" id="seg-machines"></div>
+<p>All numbers here are made in the same way: one script, run by GitHub on its ARM64 machines, and only on those with the same
+processor. So a new run can be compared with this one. Anyone can start it in a copy of the
+<a href="https://github.com/intilinux-eng/scrample-pingpong-bench">repository</a>: <em>Actions</em>, <em>measure</em>, <em>Run
+workflow</em>. It takes about half an hour and costs nothing in a public repository. The
+<a href="https://github.com/intilinux-eng/scrample-pingpong-bench/blob/main/docs/06-comparing-releases.md">notes on the
+method</a> explain every step.</p>
+<div class="choice">Machine <div class="seg" role="group" aria-label="Machine for the tables" id="seg-machines"></div></div>
 <div id="tables-all"></div>
-<p>The benchmark, the method and more explanations are in the
-<a href="https://github.com/intilinux-eng/scrample-pingpong-bench">repository</a>. An
-<a href="laptop.html">older run on a laptop</a> looks closer at big messages, the CPU caches and the slowest round trips.</p>
 
 <footer>
   <p>Measured on <span data-value="date"></span> with commit <span data-value="commit"></span>. Data of this page:
-  <a href="data/arm64.json">data/arm64.json</a>.</p>
+  <a href="data/results.json">data/results.json</a>.</p>
 </footer>
 </main>
 
 <div class="tooltip" id="tooltip" role="status" aria-live="polite"></div>
 
-<!-- Written by tools/results_page.py, defines window.ARM64_RESULTS. -->
-<script src="data/arm64.js"></script>
+<!-- Written by tools/results_page.py, defines window.RESULTS. -->
+<script src="data/results.js"></script>
 <script src="chart.js"></script>
 <script>
 (function () {
@@ -159,6 +163,8 @@ tools/ab.py compare ab/runs/&lt;time&gt;    # print the differences</code></pre>
   function percent(fraction) {
     return (fraction < 0 ? "−" : "+") + Math.abs(100 * fraction).toFixed(1) + "\u00a0%";
   }
+  // 6 -> "six", as one writes it in a sentence.
+  function inWords(n) { return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || n; }
   // [mean, low, high] -> "−51.4 % (−52.6 … −50.2)", with a ≈ in front if zero lies between low and high.
   function interval(change) {
     var range = change.slice(1).map(function (v) { return percent(v).replace("\u00a0%", ""); });
@@ -167,30 +173,25 @@ tools/ab.py compare ab/runs/&lt;time&gt;    # print the differences</code></pre>
 
   function render(data) {
     var releases = data.releases, oldest = releases[0], newest = releases[releases.length - 1];
-    // The charts and the text use one machine. The tables in section 4 have all of them.
-    var machine = data.machines[0];
-    var polling = machine.releases["split-polling"], split = machine.releases["split-handler"];
-    var single = machine.releases["single-handler"];
+    // The charts and the text use all machines together. The tables in sections 4 and 5 have each of them.
+    var together = data.all_machines;
+    var polling = together.releases["split-polling"], split = together.releases["split-handler"];
+    var single = together.releases["single-handler"];
     var labels = data.sizes.map(function (s) { return s.label; });
     // The same exchange without mw::com. It has no payload, so there is one value only.
     var linux = {
-      socket: machine.tests["two processes"].BM_Baseline_UnixSocket.p50[0],
-      futex: machine.tests["two processes"].BM_Baseline_Futex.p50[0],
-      polling: machine.tests["two processes, polling"].BM_Baseline_Spin.p50[0]
+      socket: together.tests["two processes, sleeping"].BM_Baseline_UnixSocket.p50[0],
+      futex: together.tests["two processes, sleeping"].BM_Baseline_Futex.p50[0],
+      polling: together.tests["two processes, polling"].BM_Baseline_Spin.p50[0]
     };
 
     // --- Numbers in the text ---------------------------------------------------------------
-    function savedTime(configuration) { return configuration[oldest].p50_all - configuration[newest].p50_all; }
-    function saved(configuration) { return us(savedTime(configuration)); }
-    // The same on the other machines, for all configurations together.
-    var savedElsewhere = [];
-    data.machines.slice(1).forEach(function (m) {
-      CONFIGURATIONS.forEach(function (c) { savedElsewhere.push(savedTime(m.releases[c.key])); });
-    });
+    function saved(configuration) { return us(configuration[oldest].p50_all - configuration[newest].p50_all); }
+    var machines = inWords(data.machines.length), context = data.machines[0].context;
     var values = {
       oldest: oldest, newest: newest, previous: releases[releases.length - 2], rounds: data.rounds, date: data.date,
-      commit: machine.context.commit, cpu: machine.context.cpu_model,
-      "saved-elsewhere": us(Math.min.apply(null, savedElsewhere)) + " to " + us(Math.max.apply(null, savedElsewhere)),
+      commit: context.commit, cpu: context.cpu_model,
+      machines: machines, Machines: String(machines).charAt(0).toUpperCase() + String(machines).slice(1),
       socket: us(linux.socket), futex: us(linux.futex), added: us(split[newest].p50_all - linux.socket),
       polling: us(polling[newest].p50_all),
       "saved-polling": saved(polling), "saved-single": saved(single), "saved-split": saved(split)
@@ -216,7 +217,7 @@ tools/ab.py compare ab/runs/&lt;time&gt;    # print the differences</code></pre>
     // --- 1. Size -----------------------------------------------------------------------------
     var bySize = [
       { color: "--series-2", name: "sleeping, all bytes written and copied back", short: "with copying", tiny: "copying",
-        values: machine.tests["two processes"].BM_PingPong_FullEcho.p50 },
+        values: together.tests["two processes, sleeping"].BM_PingPong_FullEcho.p50 },
       { color: "--series-1", name: "sleeping", short: "sleeping", tiny: "sleeping", values: split[newest].p50 },
       { color: "--series-3", name: "polling", short: "polling", tiny: "polling", values: polling[newest].p50 }
     ];
@@ -249,7 +250,7 @@ tools/ab.py compare ab/runs/&lt;time&gt;    # print the differences</code></pre>
     // --- 3. Releases -------------------------------------------------------------------------
     var releaseBars = document.getElementById("bars-releases");
     CONFIGURATIONS.forEach(function (configuration) {
-      var results = machine.releases[configuration.key];
+      var results = together.releases[configuration.key];
       PingPong.bars(releaseBars, configuration.name, releases.map(function (release) {
         var change = results[release].p50_change;
         return { label: release, value: results[release].p50_all, context: release !== newest,
@@ -259,19 +260,21 @@ tools/ab.py compare ab/runs/&lt;time&gt;    # print the differences</code></pre>
 
     // --- 4. All machines ---------------------------------------------------------------------
     function machineTable(id, caption, field) {
+      function row(name, machine) {
+        return [name].concat(CONFIGURATIONS.map(function (c) {
+          // The line break shows on a small screen only, see style.css. Everywhere else it counts as a space.
+          return interval(machine.releases[c.key][newest][field]).replace(" (", "\n(");
+        }));
+      }
       PingPong.table(document.getElementById(id), caption,
         ["Machine"].concat(CONFIGURATIONS.map(function (c) { return c.name; })),
-        data.machines.map(function (m, i) {
-          return [(i + 1) + ", " + m.context.cpu_model].concat(CONFIGURATIONS.map(function (c) {
-            return interval(m.releases[c.key][newest][field]);
-          }));
-        }));
+        data.machines.map(function (m, i) { return row(String(i + 1), m); }).concat([row("all", together)]));
     }
     machineTable("table-change", "The whole way, from " + oldest + " to " + newest, "p50_change");
     machineTable("table-step", "The last step only, from " + values.previous + " to " + newest, "p50_step");
 
     // --- 5. All numbers ----------------------------------------------------------------------
-    var names = data.machines.map(function (m, i) { return "Machine " + (i + 1); });
+    var names = data.machines.map(function (m, i) { return String(i + 1); });
     PingPong.buttons(document.getElementById("seg-machines"), names, function (index) {
       var node = document.getElementById("tables-all"), chosen = data.machines[index];
       node.textContent = "";
@@ -292,19 +295,18 @@ tools/ab.py compare ab/runs/&lt;time&gt;    # print the differences</code></pre>
         }));
       });
       // The other tests, with the newest release only.
-      ["single process", "two processes"].forEach(function (run) {
-        var tests = chosen.tests[run];
-        addTable((run === "single process" ? "One process" : "Two processes") + ", sleeping, " + newest + ", median",
-          ["Size", "written before", "written and copied back"],
+      [["One process, sleeping", "one process, sleeping"], ["Two processes, sleeping", "two processes, sleeping"]].forEach(function (run) {
+        var tests = chosen.tests[run[1]];
+        addTable(run[0] + ", " + newest + ", median", ["Size", "written before", "written and copied back"],
           labels.map(function (label, i) {
             return [label, us(tests.BM_PingPong.p50[i]), us(tests.BM_PingPong_FullEcho.p50[i])];
           }));
       });
       addTable("Without mw::com: median and p99", ["Exchange", "median", "p99"], [
-        ["one process, futex", chosen.tests["single process"].BM_Baseline_Futex],
-        ["two processes, futex", chosen.tests["two processes"].BM_Baseline_Futex],
-        ["one process, Unix domain socket", chosen.tests["single process"].BM_Baseline_UnixSocket],
-        ["two processes, Unix domain socket", chosen.tests["two processes"].BM_Baseline_UnixSocket],
+        ["one process, futex", chosen.tests["one process, sleeping"].BM_Baseline_Futex],
+        ["two processes, futex", chosen.tests["two processes, sleeping"].BM_Baseline_Futex],
+        ["one process, Unix domain socket", chosen.tests["one process, sleeping"].BM_Baseline_UnixSocket],
+        ["two processes, Unix domain socket", chosen.tests["two processes, sleeping"].BM_Baseline_UnixSocket],
         ["two processes, polling", chosen.tests["two processes, polling"].BM_Baseline_Spin]
       ].map(function (row) { return [row[0], us(row[1].p50[0]), us(row[1].p99[0])]; }));
 
@@ -321,8 +323,8 @@ tools/ab.py compare ab/runs/&lt;time&gt;    # print the differences</code></pre>
   }
 
   try {
-    if (!window.ARM64_RESULTS) throw new Error("data/arm64.js did not load");
-    render(window.ARM64_RESULTS);
+    if (!window.RESULTS) throw new Error("data/results.js did not load");
+    render(window.RESULTS);
   } catch (e) {
     h("p", "Could not show the results: " + e.message, document.getElementById("tiles")).style.gridColumn = "1 / -1";
   }

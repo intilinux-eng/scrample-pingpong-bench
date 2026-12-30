@@ -1,7 +1,7 @@
-// Drawing helpers for the pages of this site: line charts, bars, tables. Written by hand instead of using a library,
-// so that a page is a handful of small files, works without a network and can be read from top to bottom.
+// Drawing helpers for the results page: line chart, bars, tables. Written by hand instead of using a library, so that the
+// page is a handful of small files, works without a network and can be read from top to bottom.
 //
-// All times are in microseconds. A page includes this file and then uses PingPong.lineChart() and so on. It needs an
+// All times are in microseconds. The page includes this file and then uses PingPong.lineChart() and so on. It needs an
 // element with the id "tooltip" for the box that shows the exact values.
 
 var PingPong = (function () {
@@ -60,7 +60,6 @@ var PingPong = (function () {
   //   yTicks                values of the horizontal lines; the first and the last one are the limits of the axis
   //   series                [{color, short, tiny, values}]: `short` is the name at the end of the line, `tiny` the one
   //                         for a narrow screen
-  //   references            [{value}]: dashed lines across the whole chart
   //   aria                  what a screen reader says
   // ---------------------------------------------------------------------------------------
   function lineChart(container, cfg) {
@@ -107,11 +106,6 @@ var PingPong = (function () {
     // The vertical line that follows the pointer. Drawn first, so that the data stays on top of it.
     var cross = el("line", { y1: m.t, y2: m.t + ih, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
 
-    (cfg.references || []).forEach(function (r) {
-      el("line", { x1: m.l, x2: m.l + iw, y1: y(r.value), y2: y(r.value), stroke: "var(--text-muted)",
-        "stroke-width": 1, "stroke-dasharray": "5 4" }, svg);
-    });
-
     // 3. Lines, points and the label at the end of each line. Points without a value are skipped.
     var labelY = [];
     cfg.series.forEach(function (s) {
@@ -146,7 +140,7 @@ var PingPong = (function () {
       var px = x(xs[idx]);
       cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
       tip.textContent = "";
-      h("div", cfg.xLabels[idx] + (cfg.tipSuffix || ""), tip).className = "tt-head";
+      h("div", cfg.xLabels[idx], tip).className = "tt-head";
       cfg.series.filter(function (s) { return known(s.values[idx]); }).sort(function (a, b) {
         return b.values[idx] - a.values[idx];
       }).forEach(function (s) {
@@ -233,13 +227,13 @@ var PingPong = (function () {
   // Legend, table, buttons
   // ---------------------------------------------------------------------------------------
 
-  // items: [{color, name}]. Without a colour the entry stands for a dashed reference line.
+  // items: [{color, name}]
   function legend(node, items) {
     node.textContent = "";
     items.forEach(function (it) {
       var s = h("span", null, node);
       var i = h("i", null, s);
-      if (it.color) i.style.background = "var(" + it.color + ")"; else i.className = "dashed";
+      i.style.background = "var(" + it.color + ")";
       s.appendChild(document.createTextNode(it.name));
     });
   }

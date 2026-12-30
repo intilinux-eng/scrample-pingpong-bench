@@ -1,4 +1,4 @@
-/* The look of all pages of this site: colours for light and dark mode, text, cards, tables and charts. */
+/* The look of the results page: colours for light and dark mode, text, cards, tables and charts. */
 
 :root {
   color-scheme: light;
@@ -14,7 +14,6 @@
   --series-2: #eb6834;
   --series-3: #1baf7a;
   --accent-wash: rgba(42, 120, 214, 0.08);
-  --note-wash: rgba(235, 104, 52, 0.08);
   --code-bg: #f0efec;
   --bar-context: #b5b3aa;
 }
@@ -33,8 +32,7 @@
     --series-2: #d95926;
     --series-3: #199e70;
     --accent-wash: rgba(57, 135, 229, 0.12);
-    --note-wash: rgba(217, 89, 38, 0.12);
-    --code-bg: #262624;
+      --code-bg: #262624;
     --bar-context: #6b6962;
   }
 }
@@ -52,7 +50,6 @@
   --series-2: #d95926;
   --series-3: #199e70;
   --accent-wash: rgba(57, 135, 229, 0.12);
-  --note-wash: rgba(217, 89, 38, 0.12);
   --code-bg: #262624;
   --bar-context: #6b6962;
 }
@@ -68,7 +65,6 @@ body {
 main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
 h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 8px; }
 h2 { font-size: 1.35rem; margin: 48px 0 12px; line-height: 1.3; }
-h3 { font-size: 1.05rem; margin: 28px 0 8px; }
 p, li { color: var(--text-secondary); }
 strong { color: var(--text-primary); }
 a { color: var(--series-1); }
@@ -79,14 +75,6 @@ code {
   border-radius: 4px;
   overflow-wrap: anywhere;
 }
-pre {
-  background: var(--code-bg);
-  border-radius: 8px;
-  padding: 12px 14px;
-  overflow-x: auto;
-  font: 0.85rem/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-}
-pre code { background: none; padding: 0; }
 .lede { font-size: 1.1rem; margin: 0 0 20px; }
 
 .card {
@@ -96,13 +84,6 @@ pre code { background: none; padding: 0; }
   padding: 20px;
   margin: 20px 0;
 }
-.callout {
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin: 20px 0;
-  background: var(--note-wash);
-}
-.callout p { margin: 0; }
 .lesson {
   border-left: 3px solid var(--series-1);
   background: var(--accent-wash);
@@ -111,7 +92,6 @@ pre code { background: none; padding: 0; }
   margin: 16px 0;
 }
 .lesson p { margin: 0; }
-.lesson p + p { margin-top: 8px; }
 .lesson .tag {
   display: block;
   font-size: 0.78rem;
@@ -128,10 +108,10 @@ pre code { background: none; padding: 0; }
 .tile .value { font-size: 1.7rem; font-weight: 600; line-height: 1.25; margin: 2px 0; }
 .tile .sub { font-size: 0.82rem; color: var(--text-muted); }
 
-.chart-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .chart-title { font-weight: 600; margin: 0; color: var(--text-primary); }
 .chart-sub { font-size: 0.88rem; margin: 2px 0 0; color: var(--text-secondary); }
-.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.choice { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; font-weight: 600; margin: 24px 0 8px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .seg button {
   font: inherit; font-size: 0.85rem; border: 0; background: transparent; color: var(--text-secondary);
   padding: 6px 12px; cursor: pointer;
@@ -142,7 +122,6 @@ pre code { background: none; padding: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 4px; font-size: 0.86rem; color: var(--text-secondary); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { display: inline-block; width: 16px; height: 2px; border-radius: 1px; }
-.legend i.dashed { height: 0; border-top: 1px dashed var(--text-muted); border-radius: 0; }
 
 .plot { position: relative; }
 .plot svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -168,18 +147,18 @@ th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--gr
 th:first-child, td:first-child { text-align: left; }
 th { color: var(--text-secondary); font-weight: 600; }
 td { color: var(--text-primary); }
-/* On a phone, a table with long cells may break them instead of growing to the side. */
-@media (max-width: 560px) { #table-change td, #table-step td { white-space: normal; padding: 6px 5px; } #table-change th, #table-step th { white-space: normal; padding: 6px 5px; vertical-align: bottom; } }
+/* The tables of the changes have long cells. On a small screen the interval goes on a line of its own. */
+@media (max-width: 720px) {
+  #table-change td, #table-step td { white-space: pre; line-height: 1.4; }
+  #table-change th, #table-step th { white-space: normal; vertical-align: bottom; }
+}
+@media (max-width: 560px) {
+  #table-change td, #table-step td, #table-change th, #table-step th { padding: 6px 2px; font-size: 0.72rem; }
+}
+#table-change tr:last-child td, #table-step tr:last-child td { font-weight: 600; }
 caption { text-align: left; font-weight: 600; padding: 8px 0; color: var(--text-primary); }
 
-dl.context { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; font-size: 0.9rem; }
-dl.context dt { color: var(--text-muted); }
-dl.context dd { margin: 0; color: var(--text-primary); }
-@media (max-width: 560px) {
-  dl.context { grid-template-columns: 1fr; }
-  dl.context dd { margin-bottom: 8px; }
-  h1 { font-size: 1.55rem; }
-}
+@media (max-width: 560px) { h1 { font-size: 1.55rem; } }
 footer { margin-top: 56px; font-size: 0.85rem; color: var(--text-muted); }
 footer p { color: var(--text-muted); }
 
@@ -196,7 +175,7 @@ footer p { color: var(--text-muted); }
 .bar-value { font-size: 0.88rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-primary); white-space: nowrap; }
 @media (max-width: 560px) { .bar-row { grid-template-columns: 1fr; padding: 7px 0; } }
 
-/* The picture of the two programs at the top of the main page. */
+/* The picture of the two programs at the top of the page. */
 .figure { margin: 18px 0; }
 .figure svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
 .figure text { fill: var(--text-primary); font-size: 14px; }
