@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+"""Compares S-CORE releases: builds each one, measures them in alternation, and says which differences are real.
+
+    tools/ab.py build                       compile every release in tools/ab_versions.txt into ab/bin/
+    tools/ab.py run                         measure them in alternated rounds, results in ab/runs/<time>/
+    tools/ab.py compare ab/runs/<time>      print tables with confidence intervals
+
+docs/06-comparing-releases.md explains the method and how to read the tables.
+"""
+
+import argparse
+import io
+import json
+import math
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+
+import summarise_results
+
+ROOT = Path(__file__).resolve().parent.parent
+AB = ROOT / "ab"
+VERSIONS_FILE = ROOT / "tools" / "ab_versions.txt"
+BENCHMARK_DIR = Path("src") / "benchmark"
+TARGET = "score_pingpong_bench"
+CONFIGURATIONS = ("single-handler", "split-handler", "single-polling", "split-polling")
+S_CORE_MODULES = ("score_communication", "score_baselibs")
+
+# 97.5 % quantile of Student's t distribution for 1 to 30 degrees of freedom.
+T_975 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
+         2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
+
+
+# --- build ----------------------------------------------------------------------------------------
+
+
+def check_label(label: str) -> str:
+    """Labels become names of folders, one of which is replaced by every build, so a path must not pass for one."""
+    if not re.fullmatch(r"\w[\w.+-]*", label):
+        raise SystemExit(f"'{label}' is not a label: use letters, digits and . _ + -")
+    return label
+
+
+def read_versions() -> list[tuple[str, str]]:
+    lines = (line.split("#")[0].split() for line in VERSIONS_FILE.read_text(encoding="utf-8").splitlines())
+    versions = [words for words in lines if words]
+    if any(len(words) != 2 for words in versions):
+        raise SystemExit(f"{VERSIONS_FILE}: every line needs a label and a commit")
+    return [(check_label(label), commit) for label, commit in versions]
+
+
+def pinned_version(module_file: str, module: str) -> str:
+    marker = f'bazel_dep(name = "{module}", version = "'
+    if marker not in module_file:
+        raise SystemExit(f"MODULE.bazel does not pin {module}")
+    return module_file.split(marker)[1].split('"')[0]
+
+
+def git(*arguments: str) -> bytes:
+    return subprocess.run(["git", "-C", str(ROOT), *arguments], check=True, stdout=subprocess.PIPE).stdout
+
+
+def prepare_sources(label: str, commit: str) -> Path:
+    """A copy of the repository at `commit`, but with the benchmark of the working tree."""
+    if commit == ".":
+        return ROOT
+    tree = AB / "src" / label
+    shutil.rmtree(tree, ignore_errors=True)  # Bazel's own output lives elsewhere, so this costs no rebuild
+    tree.mkdir(parents=True)
+    with tarfile.open(fileobj=io.BytesIO(git("archive", commit))) as archive:
+        archive.extractall(tree, filter="data")
+    shutil.copytree(ROOT / BENCHMARK_DIR, tree / BENCHMARK_DIR, dirs_exist_ok=True)
+    return tree
+
+
+def build(_args: argparse.Namespace) -> None:
+    harness = git("rev-parse", "--short", "HEAD").decode().strip()
+    if git("status", "--porcelain", "--", str(BENCHMARK_DIR)):
+        harness += "-modified"
+    for label, commit in read_versions():
+        tree = prepare_sources(label, commit)
+        print(f">> building {label} in {tree}", flush=True)
+        subprocess.run(["bazel", "build", "-c", "opt", "--config=host", f"//{BENCHMARK_DIR}:{TARGET}"],
+                       cwd=tree, check=True)
+        folder = AB / "bin" / label
+        folder.mkdir(parents=True, exist_ok=True)
+        binary = folder / TARGET
+        binary.unlink(missing_ok=True)  # Bazel's outputs are read-only, and so is a copy of one
+        shutil.copy2(tree / "bazel-bin" / BENCHMARK_DIR / TARGET, binary)
+        module_file = (tree / "MODULE.bazel").read_text(encoding="utf-8")
+        context = {"commit": harness, **{module: pinned_version(module_file, module) for module in S_CORE_MODULES}}
+        (folder / "context.json").write_text(json.dumps(context, indent=1) + "\n", encoding="utf-8")
+        print(f">> {binary}: {context}", flush=True)
+
+
+# --- run ------------------------------------------------------------------------------------------
+
+
+def schedule(labels: list[str], rounds: int) -> list[list[str]]:
+    """The order in which the releases run in each round.
+
+    The starting release rotates, and every other block of rounds runs backwards. After 2 * len(labels) rounds
+    each release has been in each position equally often, so a machine that slowly warms up favours nobody. With
+    two or three releases, each has also followed each other one equally often.
+    """
+    orders = []
+    for index in range(rounds):
+        shift = index % len(labels)
+        order = labels[shift:] + labels[:shift]
+        orders.append(order[::-1] if (index // len(labels)) % 2 else order)
+    return orders
+
+
+def find_binaries(given: list[str] | None) -> dict[str, Path]:
+    if given:
+        pairs = [text.partition("=") for text in given]
+        if any(not (label and path) for label, _, path in pairs):
+            raise SystemExit("--binary needs <label>=<path>")
+        return {check_label(label): Path(path).resolve() for label, _, path in pairs}
+    return {label: AB / "bin" / label / TARGET for label, _ in read_versions()}
+
+
+def wait_until_idle(limit_s: float) -> None:
+    """A build leaves the machine busy and hot for minutes. The first rounds would pay for it."""
+    deadline = time.monotonic() + limit_s
+    while (load := os.getloadavg()[0]) >= 1.0:
+        if time.monotonic() >= deadline:
+            summarise_results.warn(f"the load average is {load:.1f}, so expect wide intervals")
+            return
+        print(f">> the load average is {load:.1f}, waiting until it is below 1", flush=True)
+        time.sleep(min(10.0, limit_s))
+
+
+def run(args: argparse.Namespace) -> None:
+    binaries = find_binaries(args.binary)
+    if len(binaries) < 2:
+        raise SystemExit("nothing to compare: at least two binaries are needed")
+    for path in binaries.values():
+        if not path.is_file():
+            raise SystemExit(f"{path} is missing, run: tools/ab.py build")
+    if args.rounds % (2 * len(binaries)):
+        summarise_results.warn(f"the order is balanced only after a multiple of {2 * len(binaries)} rounds")
+
+    results = args.out or AB / "runs" / time.strftime("%Y%m%dT%H%M%S")
+    if results.exists():
+        raise SystemExit(f"{results} exists already")
+    results.mkdir(parents=True)
+    # compare needs the order: the first release is the reference.
+    (results / "releases.json").write_text(json.dumps(list(binaries)) + "\n", encoding="utf-8")
+    wait_until_idle(args.settle)
+    total = args.rounds * len(args.config) * len(binaries)
+    done = 0
+    for index, order in enumerate(schedule(list(binaries), args.rounds), start=1):
+        for configuration in args.config:
+            mode, reception = configuration.split("-")
+            for label in order:
+                context_file = binaries[label].parent / "context.json"
+                context = json.loads(context_file.read_text(encoding="utf-8")) if context_file.is_file() else {}
+                context["release"] = label
+                out = results / configuration / label / f"round-{index:02d}.json"
+                out.parent.mkdir(parents=True, exist_ok=True)
+                environment = {
+                    **os.environ, "BENCH_BINARY": str(binaries[label]), "BENCH_MODE": mode,
+                    "BENCH_RECEPTION": reception, "BENCH_REPS": "1", "BENCH_OUT": str(out),
+                    "BENCH_CONTEXT": ",".join(f"{key}={value}" for key, value in context.items()),
+                }
+                done += 1
+                print(f">> {done}/{total}: round {index}, {configuration}, {label}", flush=True)
+                command = [str(ROOT / BENCHMARK_DIR / "run_benchmark.sh"), f"--benchmark_filter={args.filter}",
+                           f"--benchmark_min_time={args.min_time}s"]
+                with open(results / "log.txt", "a", encoding="utf-8") as log:
+                    status = subprocess.run(command, env=environment, stdout=log, stderr=log, check=False).returncode
+                if status != 0:
+                    raise SystemExit(f"the benchmark failed, see the end of {results / 'log.txt'}")
+    print(f">> done. Now run: tools/ab.py compare {results}")
+
+
+# --- compare --------------------------------------------------------------------------------------
+
+
+def load(path: Path) -> tuple[list[str], list[dict]]:
+    """The releases and the result files of a run, from its folder or from a file written with --publish."""
+    if path.is_file():
+        published = json.loads(path.read_text(encoding="utf-8"))
+        return published["releases"], published["results"]
+    results = []
+    for file in sorted(path.glob("*/*/round-*.json")):
+        raw = json.loads(file.read_text(encoding="utf-8"))
+        results.append({
+            "configuration": file.parts[-3], "release": file.parts[-2], "round": int(file.stem.split("-")[1]),
+            "context": {key: value for key, value in raw["context"].items()
+                        if key not in summarise_results.PRIVATE_CONTEXT},
+            "benchmarks": [entry for entry in raw["benchmarks"] if entry["run_type"] == "iteration"],
+        })
+    if not results:
+        raise SystemExit(f"no results in {path}")
+    return json.loads((path / "releases.json").read_text(encoding="utf-8")), results
+
+
+def tabulate(results: list[dict], metric: str) -> dict:
+    """{(family, size): {release: {round: value}}} for one configuration."""
+    table: dict = {}
+    for result in results:
+        name = f"{result['release']}, round {result['round']}"
+        for family, data in summarise_results.summarise(result, name).items():
+            for row in data["rows"]:
+                if metric in row:
+                    releases = table.setdefault((family, row["bytes"]), {})
+                    releases.setdefault(result["release"], {})[result["round"]] = row[metric]
+    return table
+
+
+def relative_change(reference: dict[int, float], other: dict[int, float]) -> dict[int, float]:
+    """ln(other / reference) of every round that has both. Pairing by round removes what the whole round had in
+    common, such as the temperature of the machine."""
+    return {index: math.log(other[index] / reference[index]) for index in reference.keys() & other.keys()}
+
+
+def t_975(degrees_of_freedom: int) -> float:
+    if degrees_of_freedom <= len(T_975):
+        return T_975[degrees_of_freedom - 1]
+    # The first terms of the Cornish-Fisher series. From 31 on the error is below 0.0001.
+    z, v = statistics.NormalDist().inv_cdf(0.975), degrees_of_freedom
+    return z + (z**3 + z) / (4 * v) + (5 * z**5 + 16 * z**3 + 3 * z) / (96 * v**2)
+
+
+def confidence_interval(changes: list[float]) -> tuple[float, float, float]:
+    """Mean change with a 95 % confidence interval, as fractions: 0.05 is 5 % slower."""
+    mean = statistics.fmean(changes)
+    margin = t_975(len(changes) - 1) * statistics.stdev(changes) / math.sqrt(len(changes))
+    return tuple(math.expm1(value) for value in (mean, mean - margin, mean + margin))
+
+
+def describe(changes: dict[int, float]) -> str:
+    if len(changes) < 3:
+        return "too few rounds"
+    mean, low, high = (100.0 * value for value in confidence_interval(list(changes.values())))
+    unclear = "≈ " if low <= 0.0 <= high else ""
+    return f"{unclear}{mean:+.1f} % ({low:+.1f} … {high:+.1f})"
+
+
+def compare_configuration(releases: list[str], results: list[dict], metric: str) -> list[str]:
+    reference, *others = releases
+    table = tabulate(results, metric)
+    rows = []
+    for family in dict.fromkeys(family for family, _ in table):
+        name = family.removeprefix("BM_PingPong").removeprefix("_") or "PingPong"
+        # The reference has no value where it has too few samples for the percentile.
+        sizes = [size for other, size in table if other == family and reference in table[other, size]]
+        changes_by_size: dict[str, list[dict[int, float]]] = {release: [] for release in others}
+        for size in sizes:
+            values = table[family, size]
+            cells = [name, summarise_results.size_label(size),
+                     f"{statistics.median(values[reference].values()) / 1000:.2f} µs"]
+            for release in others:
+                changes = relative_change(values[reference], values.get(release, {}))
+                changes_by_size[release].append(changes)
+                cells.append(describe(changes))
+            rows.append(cells)
+        if len(sizes) > 1:
+            cells = [name, "all sizes", ""]
+            for release in others:
+                # One number per round, the mean over the sizes. Sizes of one round are not independent of each
+                # other, so they must not be counted as separate observations.
+                per_size = changes_by_size[release]
+                rounds = set.intersection(*(set(changes) for changes in per_size))
+                cells.append(describe({index: statistics.fmean(changes[index] for changes in per_size)
+                                       for index in rounds}))
+            rows.append([f"**{cell}**" if cell else "" for cell in cells])
+    if not rows:
+        return [f"No values for {metric}.", ""]
+    return summarise_results.markdown_table(["Benchmark", "Payload", reference, *others], rows)
+
+
+def compare(args: argparse.Namespace) -> None:
+    releases, results = load(args.run)
+    rounds = max(result["round"] for result in results)
+    print(f"First column of values: median over {rounds} rounds. Others: change against it, with the 95 % confidence\n"
+          "interval. Negative is faster. ≈ marks a change whose interval contains zero: no difference was shown.\n")
+    if rounds < 6:
+        summarise_results.warn(f"{rounds} rounds are few, the intervals will be wide")
+    for configuration in dict.fromkeys(result["configuration"] for result in results):
+        chosen = [result for result in results if result["configuration"] == configuration]
+        for metric in args.metric:
+            print(f"### {configuration}, {metric}\n")
+            print("\n".join(compare_configuration(releases, chosen, metric)))
+    if args.publish:
+        args.publish.parent.mkdir(parents=True, exist_ok=True)
+        lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
+        text = f'{{"releases": {json.dumps(releases)},\n"results": [\n{lines}\n]}}\n'
+        args.publish.write_text(text, encoding="utf-8")
+        print(f"wrote {args.publish}", file=sys.stderr)
+
+
+# --- command line -----------------------------------------------------------------------------------
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(required=True)
+
+    command = commands.add_parser("build", help="compile every release in tools/ab_versions.txt")
+    command.set_defaults(function=build)
+
+    command = commands.add_parser("run", help="measure the releases in alternated rounds")
+    command.add_argument("--rounds", type=int, default=12,
+                         help="default: 12, about a quarter of an hour for three releases")
+    command.add_argument("--config", action="append", choices=CONFIGURATIONS,
+                         help="repeat for several (default: single-handler, split-handler, split-polling)")
+    command.add_argument("--filter", default="BM_PingPong_NoFill/",
+                         help="benchmarks to run (default: the transfer only)")
+    command.add_argument("--min-time", type=float, default=0.5, help="seconds per payload size (default: 0.5)")
+    command.add_argument("--settle", type=float, default=300.0, metavar="SECONDS",
+                         help="wait at most this long for a load average below 1 before the first round (default: 300)")
+    command.add_argument("--binary", action="append", metavar="LABEL=PATH",
+                         help="measure these executables instead of ab/bin/, the reference first")
+    command.add_argument("--out", type=Path, help="new folder for the results (default: ab/runs/<time>)")
+    command.set_defaults(function=run)
+
+    command = commands.add_parser("compare", help="print the differences with confidence intervals")
+    command.add_argument("run", type=Path, help="folder of a run, or a file written with --publish")
+    command.add_argument("--metric", action="append", help="repeat for several (default: rtt_p50_ns, rtt_p99_ns)")
+    command.add_argument("--publish", type=Path, metavar="FILE",
+                         help="also write all results to one file without host name and paths")
+    command.set_defaults(function=compare)
+
+    args = parser.parse_args()
+    if args.function is run:
+        args.config = args.config or ["single-handler", "split-handler", "split-polling"]
+    if args.function is compare:
+        args.metric = args.metric or ["rtt_p50_ns", "rtt_p99_ns"]
+    args.function(args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

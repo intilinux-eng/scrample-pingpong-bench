@@ -1,0 +1,12 @@
+# S-CORE releases that tools/ab.py build compiles, oldest first. The first one is the reference that the others
+# are compared with.
+#
+# Each line: a label, then the commit of this repository whose MODULE.bazel, .bazelrc and .bazelversion select
+# that release. A dot stands for the files in the working tree. The benchmark itself always comes from the
+# working tree, so that every release is measured with the same code.
+#
+# When the working tree moves on to a new release, give the old one its last commit and add a line.
+
+v0.5.0-alpha  118374c
+v0.10.0       6d03fb1
+v1.0.0        .

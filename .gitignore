@@ -4,9 +4,10 @@ MODULE.bazel.lock
 user.bazelrc
 /external
 
-# Benchmark output. What is worth keeping is published: tools/summarise_results.py writes copies without host
-# name and paths to site/data/raw/.
+# Benchmark output. What is worth keeping is published: tools/summarise_results.py and
+# "tools/ab.py compare --publish" write copies without host name and paths to site/data/raw/.
 /benchmark_results/
+/ab/
 
 # Build leftovers
 *.o

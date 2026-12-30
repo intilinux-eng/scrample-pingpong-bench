@@ -6,12 +6,14 @@
     "editor.rulers": [
         120
     ],
-    // Keep the file watcher and search out of Bazel's output trees.
+    // Keep the file watcher and search out of Bazel's output trees and the copies that tools/ab.py makes.
     "files.watcherExclude": {
-        "**/bazel-*/**": true
+        "**/bazel-*/**": true,
+        "**/ab/**": true
     },
     "search.exclude": {
-        "**/bazel-*": true
+        "**/bazel-*": true,
+        "ab": true
     },
     "files.associations": {
         ".bazelrc": "shellscript",
