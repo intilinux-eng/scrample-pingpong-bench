@@ -25,6 +25,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
+#include <array>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -155,21 +156,45 @@ inline std::string ReadPerCpu(const std::string& file)
     return joined;
 }
 
-// x86 kernels report the name of the CPU. ARM kernels report only who designed it and which type it is, as
-// numbers that a search engine knows: part 0xd49 of implementer 0x41 is an Arm Neoverse N2. On a board, the
-// device tree adds the name of the board.
+// The name of an ARM CPU. ARM kernels report only who designed it and which type it is, both as numbers. This knows
+// Arm's server cores, which GitHub's machines have. The numbers are the ones in the Linux source,
+// arch/arm64/include/asm/cputype.h. Anything else is described by its numbers, which a search engine knows.
+inline std::string ArmCpuModel(const std::string& implementer, const std::string& part)
+{
+    struct Core
+    {
+        const char* part;
+        const char* name;
+    };
+    constexpr std::array<Core, 6U> kServerCores{{{"0xd0c", "Arm Neoverse N1"},
+                                                 {"0xd40", "Arm Neoverse V1"},
+                                                 {"0xd49", "Arm Neoverse N2"},
+                                                 {"0xd4f", "Arm Neoverse V2"},
+                                                 {"0xd84", "Arm Neoverse V3"},
+                                                 {"0xd8e", "Arm Neoverse N3"}}};
+    for (const auto& core : kServerCores)
+    {
+        if (implementer == "0x41" && part == core.part)
+        {
+            return core.name;
+        }
+    }
+    return "ARM part " + part + " of implementer " + implementer;
+}
+
+// The name of the CPU, followed by the name of the board if the kernel knows it. Boards describe themselves in the
+// "device tree" that the boot loader hands to the kernel. PCs and servers have none.
 inline std::string CpuModel()
 {
     const auto name = ReadField("/proc/cpuinfo", "model name");
     const auto part = ReadField("/proc/cpuinfo", "CPU part");
     if (!name.empty() || part.empty())
     {
-        return name;
+        return name;  // x86 kernels report the name themselves
     }
     // The text in the device tree ends with a NUL character, which c_str() cuts off.
     const std::string board{ReadFirstLine("/proc/device-tree/model").c_str()};
-    return "ARM part " + part + " of implementer " + ReadField("/proc/cpuinfo", "CPU implementer") +
-           (board.empty() ? "" : ", " + board);
+    return ArmCpuModel(ReadField("/proc/cpuinfo", "CPU implementer"), part) + (board.empty() ? "" : ", " + board);
 }
 
 inline std::string DescribeScheduler()

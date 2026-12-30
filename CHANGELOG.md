@@ -44,7 +44,8 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
   of the executable.
 - `run_benchmark.sh`: `BENCH_TOOL`, `BENCH_RECEPTION`, `BENCH_LISTENERS`, `BENCH_SCHED` and others, see the README.
 - Tests for the statistics and the tools, and a smoke test of every mode in CI, on x86-64 and on ARM64.
-- The workflow `compare releases` runs `tools/ab.py` on GitHub's x86-64 and ARM64 machines.
+- The workflow `compare releases` measures on three of GitHub's ARM64 machines at once: the S-CORE releases against each
+  other, and all tests with the newest one.
 - [docs/05](docs/05-lola-internals.md): how LoLa moves a sample (slots, the 64-bit status word,
   notifications, discovery, mixed criticality, crash recovery), checked against communication 0.7.0.
 
@@ -67,6 +68,11 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
   checks it. Until now only the one-process mode did.
 - A run without sudo after one with sudo failed, because mw::com cannot replace root's files in `/dev/shm`.
   `run_benchmark.sh` removes them.
+- With `BENCH_LISTENERS`, one listener crashed if the user id was 1001 to 1007, which is the case on GitHub's machines:
+  it had the same application id as the Reflector. The script did not notice that a listener had died, so the smoke
+  test passed anyway. Both are fixed ([docs/02](docs/02-mw-com-api-cheatsheet.md) explains the application ids). No
+  published number is affected, because no published run had listeners.
+- A failed assertion inside S-CORE ended the benchmark without a word. It now prints which one it was.
 
 ### Changed
 
