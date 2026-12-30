@@ -85,15 +85,17 @@ jobs:
           BENCH_TOOL=baseline BENCH_MODE=split BENCH_RECEPTION=polling BENCH_OUT=measured/baseline_split_polling.json \
             src/benchmark/run_benchmark.sh
 
-      # publish/ gets everything that belongs into the repository, without host name and paths.
+      # Both tools also write copies of the result files without host name and paths. publish/ gets these copies. It is
+      # what belongs into site/data/raw/ of the repository.
       - name: Write the tables and the files to publish
         run: |
           tools/ab.py compare measured/releases --publish publish/releases.json > tables.md
-          tools/summarise_results.py --out publish/results.json \
+          tools/summarise_results.py --out measured/summary.json \
             --label "one process" measured/{mwcom,baseline}_single_handler.json \
             --label "two processes" measured/{mwcom,baseline}_split_handler.json \
             --label "two processes, polling" measured/baseline_split_polling.json \
             >> tables.md
+          mv measured/raw/*.json publish/
           cat tables.md
           { echo "## Machine ${{ matrix.machine }}"; cat tables.md; } >> "${GITHUB_STEP_SUMMARY}"
 

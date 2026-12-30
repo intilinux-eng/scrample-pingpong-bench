@@ -2,3 +2,5 @@
 # also when the repository is cloned on Windows.
 * text=auto eol=lf
 *.sh text eol=lf
+# Measured or made by a tool: GitHub folds these files in pull requests and does not count them as source code.
+site/data/** linguist-generated

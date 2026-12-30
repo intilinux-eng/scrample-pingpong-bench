@@ -11,7 +11,10 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Condenses Google Benchmark JSON output into the data file of the results page.
+"""Condenses the result files of the benchmarks into tables and into one data file.
+
+The tables are for docs/results-log.md. The data file is what the page about the laptop run (site/laptop.html) reads. The
+main page has a tool of its own, tools/results_page.py.
 
 Usage:
     tools/summarise_results.py --label "single process" single.json [baseline_single.json ...] \
