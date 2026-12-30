@@ -11,18 +11,17 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Condenses the measurements of the workflow "compare releases" into the data file of the results page.
+"""Makes the data file of the results page from the published result files.
 
-    tools/results_page.py site/data/raw/2026-12-30_arm64-* --out site/data/arm64.json
+    tools/results_page.py site/data/raw/<date>/machine-* --out site/data/results.json
 
-Every folder has the files of one machine:
+Every folder has the files that tools/measure.sh has written into publish/ on one machine:
 
-    releases.json   every S-CORE release, measured in turns, from: tools/ab.py compare --publish
-    the others      all tests with the newest release, and the same exchange without mw::com, from:
-                    tools/summarise_results.py
+    releases.json                 every S-CORE release, measured in turns
+    mwcom_*.json, baseline_*.json all tests with the newest release, and the same exchange without mw::com
 
-The page only draws. Every number on it is calculated here, from the raw files next to it, and none is typed by
-hand. The script also prints the tables for README.md and docs/results-log.md.
+The page only draws. Every number on it is calculated here, and none is typed by hand. The script also prints the
+entry for docs/results-log.md. Its first table is the one in README.md.
 """
 
 import argparse
@@ -41,29 +40,26 @@ TRANSFER = "BM_PingPong_NoFill"
 # What the two values on the page are called in the result files.
 METRICS = {"p50": "rtt_p50_ns", "p99": "rtt_p99_ns"}
 
-# The configurations of tools/ab.py in words.
-CONFIGURATION_NAMES = {
-    "single-handler": "one process, sleeping",
-    "split-handler": "two processes, sleeping",
-    "single-polling": "one process, polling",
-    "split-polling": "two processes, polling",
-}
-
-
-# The exchange without mw::com that does the same kind of waiting as each configuration: (run, test).
+# The test without mw::com that waits for a message in the same way as mw::com does in this configuration.
 WITHOUT_MW_COM = {
-    "single-handler": ("single process", "BM_Baseline_Futex"),
-    "split-handler": ("two processes", "BM_Baseline_UnixSocket"),
-    "split-polling": ("two processes, polling", "BM_Baseline_Spin"),
+    "single-handler": "BM_Baseline_Futex",
+    "split-handler": "BM_Baseline_UnixSocket",
+    "split-polling": "BM_Baseline_Spin",
 }
 
-# What the page says about a machine. Everything else is in the raw files.
+# What the page says about a machine. Everything else is in the result files.
 MACHINE_CONTEXT = ("cpu_model", "num_cpus", "kernel", "compiler", "cpus_isolated", "score_communication",
                    "score_baselibs", "commit")
+
+# What has to be the same on all machines, or their results do not belong together.
+SAME_EVERYWHERE = ("cpu_model", "num_cpus", "compiler", "commit")
 
 
 def microseconds(nanoseconds: float) -> float:
     return round(nanoseconds / 1000.0, 3)
+
+
+# --- condensing -------------------------------------------------------------------------------------
 
 
 def condense_releases(path: Path) -> dict:
@@ -105,14 +101,12 @@ def condense_releases(path: Path) -> dict:
 
 
 def condense_tests(paths: list[Path]) -> dict:
-    """{"two processes": {"BM_PingPong_FullEcho": {"p50": [µs for each size], "p99": [...]}, ...}, ...}"""
+    """{"two processes, sleeping": {"BM_PingPong_FullEcho": {"p50": [µs for each size], "p99": [...]}, ...}, ...}"""
     condensed: dict = {}
     for path in paths:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        context = raw["context"]
-        run = context["topology"] + (", polling" if context["reception"] == "polling" else "")
         for test, data in summarise_results.summarise(raw, path.name).items():
-            condensed.setdefault(run, {})[test] = {
+            condensed.setdefault(summarise_results.run_name(raw["context"]), {})[test] = {
                 # A percentile is missing where there were too few round trips for it.
                 name: [microseconds(row[metric]) if metric in row else None for row in data["rows"]]
                 for name, metric in METRICS.items()
@@ -131,80 +125,127 @@ def condense_machine(folder: Path, page_folder: Path) -> dict:
         "raw": [path.relative_to(page_folder).as_posix() for path in [folder / "releases.json", *others]],
         "context": {key: context[key] for key in MACHINE_CONTEXT if key in context},
         # Not the same for all configurations: polling does not use the real-time scheduler, see run_benchmark.sh.
-        "scheduler": {result["configuration"]: result["context"].get("scheduler", "unknown") for result in results},
+        "scheduler": {result["configuration"]: result["context"]["scheduler"] for result in results},
+        "fewest_round_trips": int(min(row["samples"] for result in results for row in result["benchmarks"])),
         "releases": condense_releases(folder / "releases.json"),
         "tests": condense_tests(others),
     }
 
 
-def percent(change: list[float]) -> str:
-    mean, low, high = (100.0 * value for value in change)
-    return f"{mean:+.1f} % ({low:+.1f} … {high:+.1f})"
+def middle(values: list):
+    """The median of numbers, or a structure with the medians of structures that are built alike."""
+    if isinstance(values[0], dict):
+        return {key: middle([value[key] for value in values]) for key in values[0]}
+    if isinstance(values[0], list):
+        return [middle(list(column)) for column in zip(*values, strict=True)]
+    return None if None in values else round(statistics.median(values), 4)
 
 
-def span(values: list[float], unit: str, digits: int) -> str:
-    """The smallest and the largest value: "17.6 … 23.3 µs"."""
-    low, high = (f"{value:.{digits}f}" for value in (min(values), max(values)))
-    return f"{low} {unit}" if low == high else f"{low} … {high} {unit}"
+def middle_machine(machines: list[dict]) -> dict:
+    """What the charts show: for every value the median of all machines, so that no single machine decides."""
+    combined = middle([{"releases": machine["releases"], "tests": machine["tests"]} for machine in machines])
+    for by_release in combined["releases"].values():
+        for entry in by_release.values():
+            for key in entry:
+                if key.endswith(("_change", "_step")):
+                    entry[key] = entry[key][0]  # the interval of one machine says nothing about all of them
+    return combined
+
+
+def condense(folders: list[Path], page_folder: Path) -> dict:
+    """The whole data file. Refuses machines that cannot be compared with each other."""
+    releases, results = ab.load(folders[0] / "releases.json")
+    machines = [condense_machine(folder, page_folder) for folder in folders]
+    for key in SAME_EVERYWHERE:
+        values = {str(machine["context"].get(key)) for machine in machines}
+        if len(values) > 1:
+            raise SystemExit(f"these results do not belong together, {key} differs: {', '.join(sorted(values))}")
+    return {
+        "date": results[0]["context"]["date"][:10],
+        "releases": releases,
+        "rounds": max(result["round"] for result in results),
+        "sizes": [{"bytes": size, "label": summarise_results.size_label(size)}
+                  for size in sorted(int(row["payload_bytes"]) for row in results[0]["benchmarks"]
+                                     if row["run_name"].startswith(TRANSFER + "/"))],
+        "middle": middle_machine(machines),
+        "machines": machines,
+    }
+
+
+# --- text for docs/results-log.md and README.md -----------------------------------------------------
+
+
+def percent_range(fractions: list[float]) -> str:
+    """The smallest and the largest change of all machines: "−9.1 … −7.8 %"."""
+    low, high = (f"{100.0 * value:+.1f}".replace("-", "−") for value in (min(fractions), max(fractions)))
+    return f"{low} %" if low == high else f"{low} … {high} %"
 
 
 def summary(page: dict) -> str:
-    """One table for all machines together, with the smallest and the largest value of them."""
+    """One table for all machines together: the median of their times, and the range of their changes."""
     newest = page["releases"][-1]
     rows = []
-    for configuration in page["machines"][0]["releases"]:
-        machines = [machine["releases"][configuration] for machine in page["machines"]]
-        digits = 2 if max(machine[newest]["p50_all"] for machine in machines) < 10 else 1
-        run, test = WITHOUT_MW_COM[configuration]
-        without = [machine["tests"][run][test]["p50"][0] for machine in page["machines"]]
-        rows.append([CONFIGURATION_NAMES[configuration]] +
-                    [span([machine[release]["p50_all"] for machine in machines], "µs", digits)
-                     for release in page["releases"]] +
-                    [span([100.0 * machine[newest]["p50_change"][0] for machine in machines], "%", 0),
-                     span(without, "µs", digits)])
+    for configuration, by_release in page["middle"]["releases"].items():
+        name = ab.CONFIGURATIONS[configuration]
+        without = page["middle"]["tests"][name][WITHOUT_MW_COM[configuration]]["p50"][0]
+        digits = 1 if by_release[newest]["p50_all"] >= 10 else 2
+        rows.append([name.capitalize()] +
+                    [f"{by_release[release]['p50_all']:.{digits}f} µs" for release in page["releases"]] +
+                    [percent_range([machine["releases"][configuration][newest]["p50_change"][0]
+                                    for machine in page["machines"]]),
+                     f"{without:.{digits}f} µs"])
     return "\n".join(summarise_results.markdown_table(
-        ["", *page["releases"], f"change to {newest}", "without mw::com"], rows))
+        ["Round trip", *page["releases"], f"change to {newest}", "without mw::com"], rows))
 
 
-def markdown(page: dict) -> str:
-    """One table for every configuration: a row for each machine, a column for each release."""
+def log_entry(page: dict, page_folder: Path) -> str:
+    """The entry for docs/results-log.md, except for what only a human can write: the observations."""
     first, *others = page["releases"]
-    lines = []
-    for configuration in page["machines"][0]["releases"]:
+    machines, context = page["machines"], page["machines"][0]["context"]
+    kernels = sorted({machine["context"]["kernel"] for machine in machines})
+    fewest = min(machine["fewest_round_trips"] for machine in machines)
+    facts = {
+        "Commit": f"`{context['commit']}`",
+        "Machines": f"{len(machines)} of GitHub's ARM64 machines: {context['num_cpus']} CPUs, {context['cpu_model']}",
+        "Kernel": f"{', '.join(kernels)}, isolated CPUs: {context['cpus_isolated']}",
+        "Compiler": f"{context['compiler']}, `-c opt`",
+        "Scheduler": "; ".join(f"{ab.CONFIGURATIONS[configuration]}: {scheduler}"
+                               for configuration, scheduler in machines[0]["scheduler"].items()),
+        "Method": f"`tools/measure.sh`: {page['rounds']} rounds, at least {fewest:,} round trips for every value",
+        "Raw data": ", ".join(f"[machine {number}]({(page_folder / machine['raw'][0]).parent.as_posix()})"
+                              for number, machine in enumerate(machines, start=1)),
+    }
+    lines = [f"## {page['date']}, {len(machines)} × {context['cpu_model']}", "", "| | |", "|---|---|"]
+    lines += [f"| {name} | {value} |" for name, value in facts.items()]
+    lines += ["", "All machines together: the median of their times, and the range of their changes.", ""]
+    lines += [summary(page)]
+    lines += [f"Each machine on its own, with the change against {first} and its 95 % confidence interval:", ""]
+    for configuration in machines[0]["releases"]:
         rows = []
-        for number, machine in enumerate(page["machines"], start=1):
-            by_release = machine["releases"][configuration]
-            rows.append([f"{number}, {machine['context']['cpu_model']}", f"{by_release[first]['p50_all']:.2f} µs"] +
-                        [f"{by_release[other]['p50_all']:.2f} µs, {percent(by_release[other]['p50_change'])}"
-                         for other in others])
-        lines += [f"**{CONFIGURATION_NAMES[configuration]}**", ""]
+        for number, machine in enumerate(machines, start=1):
+            reference, *newer = (machine["releases"][configuration][release] for release in page["releases"])
+            rows.append([str(number), f"{reference['p50_all']:.2f} µs"] +
+                        [f"{entry['p50_all']:.2f} µs, {ab.describe_interval(entry['p50_change'])}" for entry in newer])
+        lines += [f"**{ab.CONFIGURATIONS[configuration].capitalize()}**", ""]
         lines += summarise_results.markdown_table(["Machine", first, *others], rows)
     return "\n".join(lines)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("folder", type=Path, nargs="+", help="the raw files of one machine")
+    parser.add_argument("folder", type=Path, nargs="+", help="the published files of one machine")
     parser.add_argument("--out", type=Path, required=True, help="data file of the page, next to the folder raw/")
     args = parser.parse_args()
 
-    releases, results = ab.load(args.folder[0] / "releases.json")
-    rows = [row for row in results[0]["benchmarks"] if row["run_name"].startswith(TRANSFER + "/")]
-    page = {
-        "date": results[0]["context"]["date"][:10],
-        "releases": releases,
-        "rounds": max(result["round"] for result in results),
-        "sizes": [{"bytes": size, "label": summarise_results.size_label(size)}
-                  for size in sorted(int(row["payload_bytes"]) for row in rows)],
-        "machines": [condense_machine(folder, args.out.parent) for folder in args.folder],
-    }
-    args.out.write_text(json.dumps(page, indent=1) + "\n", encoding="utf-8")
+    page = condense(args.folder, args.out.parent)
+    text = json.dumps(page, indent=1)
+    args.out.write_text(text + "\n", encoding="utf-8")
     # The same data as a script, so that the page also works when it is opened as a file.
-    args.out.with_suffix(".js").write_text(f"window.ARM64_RESULTS = {json.dumps(page, indent=1)};\n",
-                                           encoding="utf-8")
-    print(summary(page))
-    print(markdown(page))
-    print(f"wrote {args.out} and {args.out.with_suffix('.js')}", file=sys.stderr)
+    script = args.out.with_suffix(".js")
+    script.write_text(f"window.RESULTS = {text};\n", encoding="utf-8")
+    print(f"wrote {args.out} and {script}", file=sys.stderr)
+    # The links in the log start from docs/, the folder next to site/.
+    print(log_entry(page, Path("..") / args.out.parent))
     return 0
 
 

@@ -662,7 +662,7 @@ void PrintUsage(const char* const program)
     std::cerr << "Usage: " << program << " [options] [Google Benchmark flags]\n"
               << "  --role=both|master|reflector    which side(s) this process plays (default: both)\n"
               << "  --reception=handler|polling     futex and Unix socket, or a spinning reader (default: handler)\n"
-              << "  --cores=<master>,<reflector>    pin the two threads of a single process\n";
+              << "  --cores=<master>,<reflector>    pin the two threads of one process\n";
 }
 
 // Picks out the flags of this program and leaves all others to Google Benchmark. If the command line makes no sense,
@@ -762,7 +762,7 @@ int main(int argc, char** argv)
 
     // Goes into the "context" block at the top of the result file.
     benchmark::AddCustomContext("transport", "none (baseline without mw::com)");
-    benchmark::AddCustomContext("topology", options.role == Role::kBoth ? "single process" : "two processes");
+    benchmark::AddCustomContext("topology", options.role == Role::kBoth ? "one process" : "two processes");
     benchmark::AddCustomContext("reception", pingpong::Name(options.reception));
     pingpong::AddEnvironmentContext();
 

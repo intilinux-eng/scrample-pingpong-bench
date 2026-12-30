@@ -81,7 +81,7 @@ class Statistics(unittest.TestCase):
     def test_pairing_removes_a_drift_that_both_releases_share(self):
         reference = {index: 10.0 * (1.0 + 0.1 * index) for index in range(1, 13)}
         faster = {index: value * 0.97 for index, value in reference.items()}
-        self.assertEqual(ab.describe(ab.relative_change(reference, faster)), "-3.0 % (-3.0 … -3.0)")
+        self.assertEqual(ab.describe(ab.relative_change(reference, faster)), "−3.0 % (−3.0 … −3.0)")
 
     def test_same_program_twice_shows_a_difference_in_one_case_out_of_twenty(self):
         # That is what "95 %" means. Fewer false alarms would be as wrong as more: the intervals would be too wide.
@@ -113,7 +113,7 @@ class Compare(unittest.TestCase):
                          "repetitions": 1, "iterations": 50_000, "real_time": 3.0 * factor, "time_unit": "us",
                          "payload_bytes": size, "samples": 50_000, "rtt_p50_ns": 3000.0 * factor + index}
                         for size in (64, 512)]
-                context = {"host_name": "my-laptop", "executable": "/home/me/x", "date": "2026-12-30",
+                context = {"host_name": "my-machine", "executable": "/home/me/x", "date": "2026-12-30",
                            "cpu_model": "Test CPU", "kernel": "6.8.0", "cpus_isolated": "none"}
                 file.write_text(json.dumps({"context": context, "benchmarks": rows}), encoding="utf-8")
 
@@ -130,11 +130,11 @@ class Compare(unittest.TestCase):
             self.write_run(folder)
             tables = self.output_of(run=folder, publish=published)
             self.assertIn("| Benchmark | Payload | old | new |", tables)
-            self.assertIn("| NoFill | 64 B | 3.00 µs | -49.9 % (-50.0 … -49.9) |", tables)
+            self.assertIn("| NoFill | 64 B | 3.00 µs | −49.9 % (−50.0 … −49.9) |", tables)
             self.assertIn("**all sizes**", tables)
             self.assertIn("Machine: Test CPU, kernel 6.8.0, isolated CPUs: none.", tables)
             self.assertEqual(tables, self.output_of(run=published))
-            self.assertNotIn("my-laptop", published.read_text(encoding="utf-8"))
+            self.assertNotIn("my-machine", published.read_text(encoding="utf-8"))
             self.assertNotIn("/home/me", published.read_text(encoding="utf-8"))
 
     def test_a_size_without_a_reference_value_is_left_out(self):

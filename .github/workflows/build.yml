@@ -42,8 +42,8 @@ jobs:
       - name: Test the Python tools
         run: python3 -m unittest discover -s tools
 
-      - name: Check the shell script
-        run: shellcheck src/benchmark/run_benchmark.sh
+      - name: Check the shell scripts
+        run: shellcheck src/benchmark/run_benchmark.sh tools/measure.sh
 
   build-and-smoke-test:
     strategy:
@@ -91,11 +91,9 @@ jobs:
             smoke BENCH_MODE="${mode}" BENCH_LISTENERS=2
           done
 
-      - name: Summarise the smoke test
+      - name: Smoke test, tables
         run: |
-          tools/summarise_results.py --out smoke_test_page/results.json \
-            --label "single process" benchmark_results/{mwcom,baseline}_single_handler_20*.json \
-            --label "two processes" benchmark_results/{mwcom,baseline}_split_handler_20*.json \
+          tools/summarise_results.py --publish benchmark_results/publish benchmark_results/*.json \
             >> "${GITHUB_STEP_SUMMARY}"
 
       # One executable under two names: this tests the tool, the "differences" mean nothing.

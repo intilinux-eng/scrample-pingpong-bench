@@ -765,7 +765,7 @@ class Master final
         if (fill_payload)
         {
             // Learning note: this is the O(N) part an application always pays: producing the
-            // data. At 10 MiB it is far bigger than the L2 cache (1 MiB per core on a Ryzen 7940HS),
+            // data. At 10 MiB it is far bigger than the L2 cache (3 MiB per core on a Neoverse V3),
             // so it also pushes other data out of the caches. That side effect is why
             // BM_PingPong_NoFill exists.
             std::memset(ping->data.data(), fill, payload_bytes);
@@ -1121,7 +1121,7 @@ void PrintUsage(const char* const program)
         << "  --reception=handler|polling             sleep until notified, or keep looking (default: handler)\n"
         << "  --listeners=N                           N more subscribers in the Reflector's process, 0 to "
         << kMaxListenersInProcess << "\n"
-        << "  --cores=<master>,<reflector>            pin the two polling threads of a single process\n"
+        << "  --cores=<master>,<reflector>            pin the two polling threads of one process\n"
         << "  --service_instance_manifest=<file>      mw_com_config.json\n";
 }
 
@@ -1405,7 +1405,7 @@ int main(int argc, char** argv)
 
     // Goes into the "context" block at the top of the result file.
     benchmark::AddCustomContext("transport", "score::mw::com (LoLa shared memory)");
-    benchmark::AddCustomContext("topology", options.role == Role::kBoth ? "single process" : "two processes");
+    benchmark::AddCustomContext("topology", options.role == Role::kBoth ? "one process" : "two processes");
     benchmark::AddCustomContext("reception", pingpong::Name(options.reception));
     benchmark::AddCustomContext("listeners_in_process", std::to_string(options.listeners));
     benchmark::AddCustomContext("slot_capacity_bytes", std::to_string(kMaxPayloadBytes));

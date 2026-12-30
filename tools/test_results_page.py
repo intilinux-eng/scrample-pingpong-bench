@@ -22,46 +22,49 @@ from unittest import mock
 
 import results_page
 
-CONTEXT = {"date": "2026-12-30T10:00:00+00:00", "cpu_model": "Test CPU", "kernel": "7.0.0", "commit": "abc1234",
-           "topology": "two processes", "reception": "handler", "transport": "test", "scheduler": "SCHED_OTHER",
-           "host_name": "my-laptop"}
+CONTEXT = {"date": "2026-12-30T10:00:00+00:00", "cpu_model": "Test CPU", "num_cpus": 4, "kernel": "7.0.0",
+           "compiler": "GCC 13", "cpus_isolated": "none", "commit": "abc1234", "topology": "two processes",
+           "reception": "polling", "transport": "test", "scheduler": "SCHED_OTHER"}
 
 
-def row(test: str, size: int, p50: float, samples: int = 50_000) -> dict:
-    """One line of a Google Benchmark result file. The p99 is always twice the median."""
+def row(test: str, size: int, p50: float) -> dict:
+    """One line of a result file. The p99 is always twice the median."""
     return {"run_name": f"{test}/bytes:{size}/x", "name": "x", "run_type": "iteration", "real_time": p50 / 1000,
-            "time_unit": "us", "payload_bytes": size, "samples": samples, "rtt_p50_ns": p50, "rtt_p99_ns": 2 * p50}
+            "time_unit": "us", "payload_bytes": size, "samples": 50_000, "rtt_p50_ns": p50, "rtt_p99_ns": 2 * p50}
 
 
-def write_machine(folder: Path, new_release: float, rounds: int = 6) -> None:
-    """The raw files of one machine. The old release takes 2 µs, the new one `new_release` times as long."""
+def write_machine(folder: Path, new_release: float, rounds: int = 6, **context) -> Path:
+    """The published files of one machine. The old release takes 2 µs, the new one `new_release` times as long."""
     folder.mkdir(parents=True)
-    results = [{"configuration": "split-polling", "release": release, "round": index, "context": CONTEXT,
+    results = [{"configuration": "split-polling", "release": release, "round": index, "context": {**CONTEXT, **context},
                 # Every round is a little slower than the one before, for both releases alike.
                 "benchmarks": [row("BM_PingPong_NoFill", size, 2000.0 * factor * (1 + index / 100))
                                for size in (64, 512)]}
                for index in range(1, rounds + 1) for release, factor in (("old", 1.0), ("new", new_release))]
     (folder / "releases.json").write_text(json.dumps({"releases": ["old", "new"], "results": results}),
                                           encoding="utf-8")
-    (folder / "baseline.json").write_text(json.dumps({
-        "context": {**CONTEXT, "reception": "polling"},
-        "benchmarks": [row("BM_Baseline_Spin", 0, 300.0)]}), encoding="utf-8")
-    # 640 round trips are enough for a median, but not for a p99.
-    copying = [row("BM_PingPong_FullEcho", 64, 3000.0), row("BM_PingPong_FullEcho", 512, 900_000.0, samples=640)]
-    (folder / "tests.json").write_text(json.dumps({"context": CONTEXT, "benchmarks": copying}), encoding="utf-8")
+    large = row("BM_PingPong_FullEcho", 512, 900_000.0)
+    del large["rtt_p99_ns"]  # too few round trips for it
+    for name, rows in (("baseline_split_polling", [row("BM_Baseline_Spin", 0, 300.0)]),
+                       ("mwcom_split_polling", [row("BM_PingPong_FullEcho", 64, 3000.0), large])):
+        (folder / f"{name}.json").write_text(json.dumps({"context": CONTEXT, "benchmarks": rows}), encoding="utf-8")
+    return folder
 
 
 class ResultsPage(unittest.TestCase):
-    """The data file of the page, made from the raw files of two machines."""
+    """The data file of the page, made from the files of a few machines."""
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.data = Path(folder.name) / "data"
 
+    def machine(self, number: int, new_release: float = 0.5, **more) -> Path:
+        return write_machine(self.data / "raw" / f"machine-{number}", new_release, **more)
+
     def make_page(self, *machines: Path) -> tuple[dict, str]:
         """Runs the tool. Returns the content of the data file and what was printed."""
-        out = self.data / "page.json"
+        out = self.data / "results.json"
         arguments = ["results_page.py", *map(str, machines), "--out", str(out)]
         with mock.patch("sys.argv", arguments), contextlib.redirect_stderr(io.StringIO()), \
                 contextlib.redirect_stdout(io.StringIO()) as printed:
@@ -69,11 +72,7 @@ class ResultsPage(unittest.TestCase):
         return json.loads(out.read_text(encoding="utf-8")), printed.getvalue()
 
     def test_every_number_comes_from_the_raw_files(self):
-        first, second = self.data / "raw" / "machine-1", self.data / "raw" / "machine-2"
-        write_machine(first, 0.5)
-        write_machine(second, 0.6)
-        page, printed = self.make_page(first, second)
-
+        page, _ = self.make_page(self.machine(1, 0.5), self.machine(2, 0.6))
         self.assertEqual((page["date"], page["releases"], page["rounds"]), ("2026-12-30", ["old", "new"], 6))
         self.assertEqual([size["label"] for size in page["sizes"]], ["64 B", "512 B"])
 
@@ -87,46 +86,45 @@ class ResultsPage(unittest.TestCase):
         self.assertNotIn("p50_change", old)
         self.assertEqual(page["machines"][1]["releases"]["split-polling"]["new"]["p50_change"][0], -0.4)
 
-        self.assertIn("**two processes, polling**", printed)
-        self.assertIn("| 2, Test CPU | 2.07 µs | 1.24 µs, -40.0 % (-40.0 … -40.0) |", printed)
-        # Both machines in one line: what is the same, and the range of what is not.
-        self.assertIn("| two processes, polling | 2.07 µs | 1.03 … 1.24 µs | -50 … -40 % | 0.30 µs |", printed)
+    def test_the_charts_show_the_median_of_all_machines(self):
+        page, _ = self.make_page(self.machine(1, 0.5), self.machine(2, 0.6), self.machine(3, 0.9))
+        new = page["middle"]["releases"]["split-polling"]["new"]
+        self.assertEqual((new["p50"], new["p50_all"], new["p50_change"]), ([1.242, 1.242], 1.242, -0.4))
+        copying = page["middle"]["tests"]["two processes, polling"]["BM_PingPong_FullEcho"]
+        self.assertEqual(copying, {"p50": [3.0, 900.0], "p99": [6.0, None]})
 
-    def test_the_machine_is_described_without_private_context(self):
-        machine = self.data / "raw" / "machine-1"
-        write_machine(machine, 0.5)
-        page, _ = self.make_page(machine)
-        self.assertEqual(page["machines"][0]["context"],
-                         {"cpu_model": "Test CPU", "kernel": "7.0.0", "commit": "abc1234"})
-        self.assertEqual(page["machines"][0]["scheduler"], {"split-polling": "SCHED_OTHER"})
+    def test_the_printed_tables(self):
+        _, printed = self.make_page(self.machine(1, 0.5), self.machine(2, 0.6), self.machine(3, 0.9))
+        # All machines in one line: the median of the times, the range of the changes.
+        self.assertIn("| Two processes, polling | 2.07 µs | 1.24 µs | −50.0 … −10.0 % | 0.30 µs |", printed)
+        # Every machine in a line of its own.
+        self.assertIn("| 2 | 2.07 µs | 1.24 µs, −40.0 % (−40.0 … −40.0) |", printed)
+        self.assertIn("3 × Test CPU", printed)
 
     def test_other_tests_and_missing_percentiles(self):
-        machine = self.data / "raw" / "machine-1"
-        write_machine(machine, 0.5)
-        page, _ = self.make_page(machine)
-        copying = page["machines"][0]["tests"]["two processes"]["BM_PingPong_FullEcho"]
+        page, _ = self.make_page(self.machine(1))
+        copying = page["machines"][0]["tests"]["two processes, polling"]["BM_PingPong_FullEcho"]
         self.assertEqual(copying, {"p50": [3.0, 900.0], "p99": [6.0, None]})
 
     def test_links_to_the_raw_files_work_from_the_page(self):
-        machine = self.data / "raw" / "machine-1"
-        write_machine(machine, 0.5)
-        page, _ = self.make_page(machine)
+        page, _ = self.make_page(self.machine(1))
         raw = page["machines"][0]["raw"]
-        self.assertEqual(raw, [f"raw/machine-1/{name}.json" for name in ("releases", "baseline", "tests")])
+        self.assertEqual(raw, [f"raw/machine-1/{name}.json"
+                               for name in ("releases", "baseline_split_polling", "mwcom_split_polling")])
         self.assertTrue(all((self.data / path).is_file() for path in raw))
 
     def test_the_script_has_the_same_data(self):
-        machine = self.data / "raw" / "machine-1"
-        write_machine(machine, 0.5)
-        page, _ = self.make_page(machine)
-        script = (self.data / "page.js").read_text(encoding="utf-8")
-        self.assertEqual(json.loads(script.removeprefix("window.ARM64_RESULTS = ").rstrip(";\n")), page)
+        page, _ = self.make_page(self.machine(1))
+        script = (self.data / "results.js").read_text(encoding="utf-8")
+        self.assertEqual(json.loads(script.removeprefix("window.RESULTS = ").rstrip(";\n")), page)
+
+    def test_different_machines_are_refused(self):
+        with self.assertRaisesRegex(SystemExit, "cpu_model differs: Other CPU, Test CPU"):
+            self.make_page(self.machine(1), self.machine(2, cpu_model="Other CPU"))
 
     def test_too_few_rounds_are_refused(self):
-        machine = self.data / "raw" / "machine-1"
-        write_machine(machine, 0.5, rounds=2)
         with self.assertRaisesRegex(SystemExit, "too few rounds"):
-            self.make_page(machine)
+            self.make_page(self.machine(1, rounds=2))
 
 
 if __name__ == "__main__":

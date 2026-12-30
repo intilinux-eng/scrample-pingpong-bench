@@ -41,8 +41,13 @@ AB = ROOT / "ab"  # everything that this tool creates: sources, executables, res
 VERSIONS_FILE = ROOT / "tools" / "ab_versions.txt"
 BENCHMARK_DIR = Path("src") / "benchmark"
 TARGET = "score_pingpong_bench"
-# <processes>-<how a side waits for a message>, see BENCH_MODE and BENCH_RECEPTION in run_benchmark.sh.
-CONFIGURATIONS = ("single-handler", "split-handler", "single-polling", "split-polling")
+# What can be measured: <BENCH_MODE>-<BENCH_RECEPTION> of run_benchmark.sh, and the same in words.
+CONFIGURATIONS = {
+    "single-handler": "one process, sleeping",
+    "split-handler": "two processes, sleeping",
+    "single-polling": "one process, polling",
+    "split-polling": "two processes, polling",
+}
 S_CORE_MODULES = ("score_communication", "score_baselibs")
 
 # 97.5 % quantile of Student's t distribution for 1 to 30 degrees of freedom. With few rounds the scatter itself is only
@@ -271,13 +276,18 @@ def confidence_interval(changes: list[float]) -> tuple[float, float, float]:
     return tuple(math.expm1(value) for value in (mean, mean - margin, mean + margin))
 
 
+def describe_interval(interval: tuple[float, float, float]) -> str:
+    """The text for a table: "−7.2 % (−8.1 … −6.3)", with a ≈ in front if the interval contains zero."""
+    mean, low, high = (f"{100.0 * value:+.1f}".replace("-", "−") for value in interval)
+    unclear = "≈ " if interval[1] <= 0.0 <= interval[2] else ""
+    return f"{unclear}{mean} % ({low} … {high})"
+
+
 def describe(changes: dict[int, float]) -> str:
-    """The text for a table: "-7.2 % (-8.1 … -6.3)", with a ≈ in front if the interval contains zero."""
+    """The same for the changes of all rounds, from relative_change()."""
     if len(changes) < 3:
         return "too few rounds"
-    mean, low, high = (100.0 * value for value in confidence_interval(list(changes.values())))
-    unclear = "≈ " if low <= 0.0 <= high else ""
-    return f"{unclear}{mean:+.1f} % ({low:+.1f} … {high:+.1f})"
+    return describe_interval(confidence_interval(list(changes.values())))
 
 
 def change_over_all_sizes(values_by_size: list[dict], reference: str, release: str) -> dict[int, float]:
@@ -300,7 +310,7 @@ def compare_configuration(releases: list[str], results: list[dict], metric: str)
     for family in dict.fromkeys(family for family, _ in table):
         name = family.removeprefix("BM_PingPong").removeprefix("_") or "PingPong"
         # The reference has no value where it has too few samples for the percentile.
-        sizes = [size for other, size in table if other == family and reference in table[other, size]]
+        sizes = sorted(size for other, size in table if other == family and reference in table[other, size])
         for size in sizes:
             values = table[family, size]
             median = statistics.median(values[reference].values()) / 1000
@@ -336,7 +346,7 @@ def compare(args: argparse.Namespace) -> None:
     for configuration in dict.fromkeys(result["configuration"] for result in results):
         chosen = [result for result in results if result["configuration"] == configuration]
         for metric in args.metric:
-            print(f"### {configuration}, {metric}\n")
+            print(f"### {CONFIGURATIONS[configuration].capitalize()}: {metric}\n")
             print("\n".join(compare_configuration(releases, chosen, metric)))
     if args.publish:
         args.publish.parent.mkdir(parents=True, exist_ok=True)
