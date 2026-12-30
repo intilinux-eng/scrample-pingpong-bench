@@ -48,31 +48,68 @@ sudo cpupower frequency-set -g performance
 ## Pinning and scheduling (items 6 and 7)
 
 ```bash
-sudo taskset -c 2,3 chrt -f 99 ./score_pingpong_bench ...
+sudo prlimit --pid $$ --rtprio=99 --memlock=unlimited    # once per shell
+taskset -c 2,3 chrt -f 99 ./score_pingpong_bench ...
 ```
 
+- `prlimit` raises the limits of the shell, and the programs started from it inherit them. That is all a
+  normal user needs for `SCHED_FIFO` and for locking memory (item 8). `run_benchmark.sh` does it for itself.
+  The alternative, `sudo chrt ...`, runs the whole benchmark as root. It then leaves files in `/dev/shm`
+  that a later run without root cannot replace.
 - `taskset -c` sets the CPU affinity. Threads the process creates later inherit it.
-- `chrt -f 99` selects `SCHED_FIFO` at the highest priority. It needs root or `CAP_SYS_NICE`.
-  Threads inherit the policy, including the middleware's own threads.
-
-Two things to know about `SCHED_FIFO`:
-
-- A FIFO task that never blocks starves everything else on its core. The benchmark blocks between
-  messages, so it is safe; a busy-polling variant would not be.
-- The kernel throttles real-time tasks by default to 95 % of each second
-  (`/proc/sys/kernel/sched_rt_runtime_us` = 950000). A task that spins gets paused for 50 ms per
-  second, which appears as a huge latency spike. Writing `-1` disables the throttle; only do that
-  on isolated cores.
+- `chrt -f 99` selects `SCHED_FIFO` at the highest priority. Threads inherit the policy, including the
+  middleware's own threads.
 
 In split mode the script pins the Master and the Reflector to one core each. In single-process mode
-both cores are given to the process and the scheduler places the threads.
+both cores are given to the process and the scheduler places the threads. Where they really ran is in the
+results: `cpus 2 > 3 > 2` means sender, Reflector, receiver.
+
+### Isolated cores and threads of one process
+
+`isolcpus` takes the cores out of the scheduler's load balancing. That is the point of it, but it has a side
+effect on a program with several threads:
+
+| Scheduler | Cores | What the threads do | Seen in the test |
+|---|---|---|---|
+| `SCHED_OTHER` | normal | are spread by the load balancer | `cpus 0,1 > 0,1 > 0,1` |
+| `SCHED_OTHER` | isolated | **all stay on the core on which the program was started** | `cpus 2 > 2 > 2` |
+| `SCHED_FIFO` | isolated | a thread that wakes up while its core is busy moves to the other one | `cpus 2,3 > 2,3 > 2,3` |
+
+In the second case the benchmark no longer sends anything from core to core. With polling it is a disaster,
+because two spinning threads share one core: 7 ms per round trip instead of 14 µs.
+
+The test was the benchmark itself in an emulated machine with four CPUs, kernel 6.8 and `isolcpus=2,3`. The
+kernel source agrees: isolated CPUs have no scheduling domain, and `select_task_rq_fair()` looks for a better
+CPU only inside the domains of the current one, while the real-time scheduler (`find_lowest_rq()`) does not
+need them.
+
+So on isolated cores:
+
+- one process with receive handlers: use `SCHED_FIFO` (the default of `run_benchmark.sh`, which warns
+  about the other case);
+- one process with polling: pin each thread (`--cores`, the script does it);
+- two processes with one core each: nothing to do.
+
+### Polling and SCHED_FIFO
+
+A FIFO task that never blocks starves everything else on its core, including kernel threads that have work
+to do there. With receive handlers the benchmark blocks between messages, so it is safe. A polling one is
+not, and the kernel defends itself:
+
+- Up to Linux 6.11 real-time tasks are throttled to 95 % of each second
+  (`/proc/sys/kernel/sched_rt_runtime_us` = 950000). A task that spins is paused for 50 ms per second.
+- Since Linux 6.12 the "fair server" does that job. Normal tasks that are starved on a CPU get up to 50 ms
+  per second there, and a spinning real-time task waits meanwhile. If there are none, nothing happens.
+
+Either way a pause of up to 50 ms can land in the results. `run_benchmark.sh` therefore runs polling
+under the normal scheduler. On an isolated core nothing competes with it anyway.
 
 ## Memory (item 8)
 
-The benchmark calls `mlockall(MCL_CURRENT | MCL_FUTURE)` when started as root. That maps and pins
-every page up front, including the shared-memory slots, so the first access to a 10 MiB payload
-does not fault. The shared memory lives in `/dev/shm`; it needs about 100 MiB there, and Docker's
-default of 64 MiB is too small (`--shm-size`, already set in the dev container).
+The benchmark calls `mlockall(MCL_CURRENT | MCL_FUTURE)` when the limit for locked memory is off, or when
+started as root. That maps and pins every page up front, including the shared-memory slots, so the first
+access to a 10 MiB payload does not fault. The shared memory lives in `/dev/shm`; it needs about 100 MiB
+there, and Docker's default of 64 MiB is too small (`--shm-size`, already set in the dev container).
 
 ## The kernel itself
 

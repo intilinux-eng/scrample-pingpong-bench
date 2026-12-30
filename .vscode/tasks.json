@@ -49,6 +49,32 @@
                 }
             },
             "problemMatcher": []
+        },
+        {
+            "label": "bench: polling (two processes)",
+            "detail": "Both sides spin instead of sleeping. Runs under the normal scheduler, no sudo.",
+            "type": "shell",
+            "command": "${workspaceFolder}/src/benchmark/run_benchmark.sh",
+            "options": {
+                "env": {
+                    "BENCH_MODE": "split",
+                    "BENCH_RECEPTION": "polling"
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "bench: baseline without mw::com (two processes)",
+            "detail": "The same exchange over a futex and a Unix domain socket. Asks for sudo.",
+            "type": "shell",
+            "command": "${workspaceFolder}/src/benchmark/run_benchmark.sh",
+            "options": {
+                "env": {
+                    "BENCH_TOOL": "baseline",
+                    "BENCH_MODE": "split"
+                }
+            },
+            "problemMatcher": []
         }
     ]
 }
