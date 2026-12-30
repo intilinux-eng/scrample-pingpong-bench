@@ -80,12 +80,12 @@ Each test can run in several ways. These words mean the same everywhere in this 
 | Choice | Option of the program | Setting of the script |
 |---|---|---|
 | **One process or two.** Two is the real case: the message goes from one program to another | `--role` | `BENCH_MODE=single`, `split` |
-| **Sleeping or polling.** Sleep until mw::com calls the receive handler, or call `GetNewSamples()` in a loop. That is much faster, but it keeps a CPU busy all the time | `--reception=handler`, `polling` | `BENCH_RECEPTION=handler`, `polling` |
+| **Sleeping or polling.** Sleep until mw::com calls the receive handler, or call `GetNewSamples()` in a loop. Polling is much faster, but it keeps a CPU busy all the time | `--reception=handler`, `polling` | `BENCH_RECEPTION=handler`, `polling` |
 | **More subscribers.** They receive every ping and answer nothing, to see what fan-out costs | `--listeners`, `--role=listener` | `BENCH_LISTENERS` |
 
 A second program, `ipc_baseline_bench`, runs the same ping-pong **without** mw::com: with a futex, with a Unix domain socket,
-and with both sides polling one variable. It shows how much of a round trip is the kernel waking up a thread, which no
-middleware can avoid. What is left is what mw::com adds.
+and with both sides polling one variable. It shows how much of a round trip is the kernel waking up a thread, which every
+middleware has to pay for if the receiver sleeps. What is left is what mw::com adds.
 
 ## Try it
 
@@ -117,7 +117,7 @@ The first build downloads and compiles a good part of S-CORE, so it takes severa
 Always use `--config=host`: it sets flags that the S-CORE modules need, and without it the build fails. The program prints one
 line for each test and payload size. If it gets to the end without an error, everything works.
 
-The code builds against S-CORE 1.0.0 (`score_communication` 0.7.0, `score_baselibs` 0.3.0). It is tested with GCC 13 on
+The code builds against S-CORE v1.0.0 (`score_communication` 0.7.0, `score_baselibs` 0.3.0). It is tested with GCC 13 on
 Ubuntu 24.04, by the CI on both architectures, and with GCC 15 on Ubuntu 26.10.
 
 ### With real-time settings
