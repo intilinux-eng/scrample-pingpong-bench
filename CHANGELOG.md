@@ -6,8 +6,8 @@ are in the [results log](docs/results-log.md).
 
 ## What comes next
 
-- **Lost notifications after a crash.** The README describes them under "Known issues". The next steps are to find the cause in
-  LoLa and to report it.
+- **Lost notifications after a crash,** one of the [known issues](docs/running.md#known-issues). The next steps are to find the
+  cause in LoLa and to report it.
 - **A quicker wake-up.** A futex wakes up another process faster than the Unix domain socket that LoLa uses. By how much is in
   the [results log](docs/results-log.md). To be discussed with the maintainers: there may be good reasons for the socket.
 - **Upstream.** [eclipse-score/scrample](https://github.com/eclipse-score/scrample) still uses S-CORE v0.5.0-alpha. The plan is
@@ -36,7 +36,8 @@ are in the [results log](docs/results-log.md).
 - Every result says on which CPUs the threads ran (`cpus 2 > 3 > 2`) and how many messages went from one CPU to another.
 - The result file describes the machine: processor, kernel, scheduler, isolated CPUs, governor, clock source, compiler, locked
   memory, S-CORE versions, commit.
-- `run_benchmark.sh`: `BENCH_TOOL`, `BENCH_RECEPTION`, `BENCH_LISTENERS`, `BENCH_SCHED` and others, see the README.
+- `run_benchmark.sh`: `BENCH_TOOL`, `BENCH_RECEPTION`, `BENCH_LISTENERS`, `BENCH_SCHED` and others, see
+  [docs/running.md](docs/running.md#with-real-time-settings).
 - Tests for the statistics and the tools, and a smoke test of every mode in CI, on x86-64 and on ARM64.
 - A failed assertion inside S-CORE used to end the benchmark without a word. It now prints which one it was.
 - A `NOTICE` file, which the licence headers refer to.
@@ -47,8 +48,10 @@ are in the [results log](docs/results-log.md).
   priority and locked memory. It also warns when the machine is still busy, for example after a build.
 - The clock stops when the application holds the sample, one `GetNewSamples()` call later than before. With polling there is no
   receive handler, so that is the only point that both modes have.
-- The counters `oneway_*` and `jitter_*` are gone, see `rtt_*`, `ping_*` and `pong_*` in the README.
-- The guide for Windows and WSL 2 has [a page of its own](docs/windows-wsl2.md).
+- The counters `oneway_*` and `jitter_*` are gone, see `rtt_*`, `ping_*` and `pong_*` in
+  [docs/running.md](docs/running.md#reading-the-output).
+- The README is short: the results, how they were tested and on which hardware, and how to start. The rest has pages of its
+  own, [docs/running.md](docs/running.md) and [docs/windows-wsl2.md](docs/windows-wsl2.md).
 
 ### Removed
 

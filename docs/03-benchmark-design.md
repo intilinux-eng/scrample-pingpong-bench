@@ -29,6 +29,21 @@ out. Section 12 shows why even writing the payload *before* the clock starts mak
 
 ## 3. Where the timestamps are taken
 
+```mermaid
+sequenceDiagram
+    participant M as Master (benchmark thread)
+    participant R as Reflector (mw::com receive handler)
+    M->>M: Allocate() slot in shared memory, write payload
+    Note over M: t0 = steady_clock::now()
+    M->>R: Send(ping) on Topic_A
+    Note over R: t1, the Reflector holds the ping
+    R->>R: Allocate() slot, copy header (or whole payload)
+    Note over R: t2
+    R->>M: Send(pong) on Topic_B
+    Note over M: t3, the Master holds the pong
+    M->>M: ping = t1 - t0, pong = t3 - t2, RTT = t3 - t0
+```
+
 Four per round trip, all read from the same clock:
 
 - **t0:** in the Master, immediately before `Send(ping)`, after the payload has been written. Writing

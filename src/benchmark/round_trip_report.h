@@ -132,7 +132,7 @@ class RoundTripRecorder final
         ++size_;
     }
 
-    // Sets the counters described in the README. `wall_elapsed` is the duration of the whole loop,
+    // Sets the counters described in docs/running.md. `wall_elapsed` is the duration of the whole loop,
     // including what lies outside the timed region.
     void Report(benchmark::State& state, const std::size_t payload_bytes, const Clock::duration wall_elapsed)
     {
