@@ -25,14 +25,18 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 filegroup(
     name = "mw_com_config",
-    srcs = ["etc/mw_com_config.json"],
+    srcs = [
+        "etc/mw_com_config.json",
+        "etc/mw_com_config_fanout.json",
+    ],
     visibility = ["//visibility:public"],
 )
 
-# Statistics, counters and the description of the machine.
+# Statistics, counters, the description of the machine and the command line.
 cc_library(
     name = "bench_support",
     hdrs = [
+        "command_line.h",
         "latency_stats.h",
         "linux_environment.h",
         "round_trip_report.h",
