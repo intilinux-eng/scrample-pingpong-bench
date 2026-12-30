@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Ping-pong latency / jitter / throughput benchmark for score::mw::com.
 #
@@ -29,6 +29,25 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# Statistics, counters and the description of the machine.
+cc_library(
+    name = "bench_support",
+    hdrs = [
+        "latency_stats.h",
+        "linux_environment.h",
+        "round_trip_report.h",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@com_github_google_benchmark//:benchmark"],
+)
+
+cc_test(
+    name = "latency_stats_test",
+    size = "small",
+    srcs = ["latency_stats_test.cpp"],
+    deps = [":bench_support"],
+)
+
 cc_binary(
     name = "score_pingpong_bench",
     srcs = ["pingpong_bench.cpp"],
@@ -36,6 +55,7 @@ cc_binary(
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bench_support",
         "@com_github_google_benchmark//:benchmark",
         "@score_communication//score/mw/com",
     ],
