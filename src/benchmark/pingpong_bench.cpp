@@ -765,7 +765,7 @@ class Master final
         if (fill_payload)
         {
             // Learning note: this is the O(N) part an application always pays: producing the
-            // data. At 10 MiB it is far bigger than the L2 cache (3 MiB per core on a Neoverse V3),
+            // data. At 10 MiB it is far bigger than the L2 cache (1 MiB per core on a Neoverse N2),
             // so it also pushes other data out of the caches. That side effect is why
             // BM_PingPong_NoFill exists.
             std::memset(ping->data.data(), fill, payload_bytes);
