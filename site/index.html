@@ -114,6 +114,7 @@ pre code { background: none; padding: 0; }
   margin: 16px 0;
 }
 .lesson p { margin: 0; }
+.lesson p + p { margin-top: 8px; }
 .lesson .tag {
   display: block;
   font-size: 0.78rem;
@@ -144,6 +145,7 @@ pre code { background: none; padding: 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 4px; font-size: 0.86rem; color: var(--text-secondary); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { display: inline-block; width: 16px; height: 2px; border-radius: 1px; }
+.legend i.dashed { height: 0; border-top: 1px dashed var(--text-muted); border-radius: 0; }
 
 .plot { position: relative; }
 .plot svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -225,12 +227,9 @@ separate what the middleware costs from what the application's own memory work c
   <div class="chart-head">
     <div>
       <p class="chart-title">Round-trip time by payload size</p>
-      <p class="chart-sub">Median over 5 repetitions. Both axes are logarithmic.</p>
+      <p class="chart-sub">Mean of each repetition, median over the repetitions. Both axes are logarithmic.</p>
     </div>
-    <div class="seg" role="group" aria-label="Topology">
-      <button type="button" data-run="0" aria-pressed="true">Single process</button>
-      <button type="button" data-run="1" aria-pressed="false">Two processes</button>
-    </div>
+    <div class="seg" role="group" aria-label="Run" id="seg-rtt"></div>
   </div>
   <div class="legend" id="legend-rtt"></div>
   <div class="plot" id="plot-rtt"></div>
@@ -286,24 +285,35 @@ depends on where the data lives. That is also why the O(N log N) fit for this be
 17 %) is a curve-fitting artefact: the real behaviour is "O(N), with a steeper slope once the data
 falls out of L3".</p></div>
 
-<h3>Lesson 4: crossing a process boundary costs about 7 µs per round trip</h3>
+<h3>Lesson 4: two processes need about 7 µs more per round trip than one</h3>
 <p>Switch the chart to <strong>Two processes</strong>: every curve moves up by the same amount,
 from about 6.6 µs to about 13.5 µs at small sizes, and the shapes stay the same. Shared memory
 removes the copy, but the <em>notification</em> still has to reach the other process.</p>
 <div class="lesson"><span class="tag">Why it happens</span>
 <p>In the mw::com source (<code>message_passing_service_instance.cpp</code>), a subscriber in the
-same process is notified by calling its receive handler directly
-(<code>NotifyEventLocally</code>). A subscriber in another process gets a message through a
-<strong>POSIX message queue</strong> (<code>score/mw/com/message_passing/mqueue</code>). That costs
-system calls and a thread wake-up in the receiving process, and a round trip crosses the boundary
-twice. A first guess was that each process, pinned to a single core, made its own threads compete
-for that core. A control run with <strong>two cores per process</strong> measured the same
-14.0–14.6 µs, which rules that out. Testing a hypothesis is cheap; guessing is not.</p></div>
+same process is notified by one of two worker threads (<code>NotifyEventLocally</code>). A
+subscriber in another process gets a message through a <strong>Unix domain socket</strong>
+(<code>score/message_passing/unix_domain</code>): one <code>sendmsg()</code>, one
+<code>poll()</code> and two <code>recvmsg()</code> for every notification, and a round trip needs
+two notifications. A first guess was that each process, pinned to a single core, made its own
+threads compete for that core. A control run with <strong>two cores per process</strong> measured
+the same 14.0–14.6 µs, which rules that out. Testing a hypothesis is cheap; guessing is not.</p></div>
+<div class="lesson"><span class="tag">What this run cannot tell</span>
+<p>The process boundary may not be the whole story. Two processes have to wake up a thread for each
+of the two messages. In one process, later tests on another machine found that the pong is almost
+always picked up by the very worker thread that has just sent it, because the second worker is still
+waking up. That leg needs no wake-up at all. This run did not record it. Newer runs measure each
+direction on its own and record which CPUs were involved
+(<a href="https://github.com/intilinux-eng/scrample-pingpong-bench/blob/main/docs/03-benchmark-design.md">docs/03</a>,
+sections 6 and 14).</p>
+<p><strong>Correction, December 2026:</strong> this page used to say that the notification travels
+through a POSIX message queue. The measured release does open one, but a trace of its system calls
+shows that only the stop message at shutdown goes through it.</p></div>
 
 <h2>3. Tail latency: the number real-time systems care about</h2>
 <div class="card">
-  <p class="chart-title">One-way latency percentiles, NoFill at 4 KiB</p>
-  <p class="chart-sub">Median over 5 repetitions of each percentile. Logarithmic axis.</p>
+  <p class="chart-title">Round-trip percentiles, NoFill at 4 KiB</p>
+  <p class="chart-sub">Median over the repetitions of each percentile. <span id="max-note"></span> Logarithmic axis.</p>
   <div class="legend" id="legend-tail"></div>
   <div class="plot" id="plot-tail"></div>
   <details>
@@ -311,14 +321,16 @@ for that core. A control run with <strong>two cores per process</strong> measure
     <div class="table-wrap" id="table-tail"></div>
   </details>
 </div>
-<p>The typical one-way latency (p50, the median) is about <strong>3.2 µs</strong> in one process.
-99 % of messages arrive within about 4.5 µs, and 99.9 % within about 7 µs. But the slowest message
-of a run takes <strong>tens to hundreds of microseconds</strong>, and in some runs well over 1 ms. The
-mean hides this completely: thousands of fast samples swamp a handful of slow ones.</p>
+<p>The typical round trip (p50, the median) takes about <strong>6.5 µs</strong> in one process.
+99&nbsp;% take less than about 9 µs, and 99.9&nbsp;% less than about 14 µs. But the slowest one of a run
+takes <strong>anything from 60 µs to almost 3 ms</strong>, depending on the run. The mean hides this
+completely: thousands of fast samples swamp a handful of slow ones.</p>
 <p>Notice that the two lines <em>cross</em> at the max: the single-process run, faster at every
 percentile, had the slower worst sample. A max is one sample out of about 100 000. It records
 whatever happened to disturb the run, not a property of the topology. That is why real-time
-validation runs for hours and reports the max together with the run length.</p>
+validation runs for hours and reports the max together with the run length. One of the disturbances
+was the benchmark itself: in one process its receive handler could wait for its own lock, in a later
+test for more than a millisecond. That is fixed, but not in the numbers on this page.</p>
 <div class="lesson"><span class="tag">Why it matters</span>
 <p>An airbag or a brake controller does not care about the average; it cares about the worst case.
 Under the normal scheduler, any other task, interrupt or kernel thread can take the core away
@@ -327,37 +339,36 @@ events that create the long tail.
 The real-time recipe in <a href="https://github.com/intilinux-eng/scrample-pingpong-bench/blob/main/docs/04-linux-realtime-tuning.md">docs/04</a>
 (isolated cores, <code>SCHED_FIFO</code>, <code>mlockall</code>, a fixed CPU frequency) attacks
 exactly these causes. It should shrink the max far more than the p50.</p></div>
+<div class="lesson"><span class="tag">When there is no p99.9</span>
+<p>FullEcho at 10 MiB takes 1 ms, so a repetition collected only about 640 samples. Less than one of
+them lies beyond the 99.9th percentile: the "p99.9" would simply be the slowest sample under another
+name. The tables below leave a percentile out unless at least ten samples lie beyond it, which takes
+1 000 samples for a p99 and 10 000 for a p99.9.</p></div>
 
 <h2>4. All numbers</h2>
-<p>Per benchmark and payload size: the median round trip, then one-way latency (RTT / 2)
-percentiles and the jitter (standard deviation). Each value is the median of the 5 repetitions.</p>
-<div class="seg" role="group" aria-label="Topology for the tables" id="seg-tables">
-  <button type="button" data-run="0" aria-pressed="true">Single process</button>
-  <button type="button" data-run="1" aria-pressed="false">Two processes</button>
-</div>
+<p>Per benchmark and payload size: the mean round trip, its percentiles, the slowest round trip and
+the jitter (standard deviation). Each value is the median of the repetitions. <span id="max-note-tables"></span>
+The last column says how many round trips one repetition measured; a "~" marks an estimate.</p>
+<div class="seg" role="group" aria-label="Run for the tables" id="seg-tables"></div>
 <div id="tables-all"></div>
 
 <h2>5. How the run was made</h2>
 <div class="card"><dl class="context" id="context"></dl></div>
 <p>Reproduce it from a clone of the repository (Linux x86-64, GCC and Bazelisk installed):</p>
-<pre><code># build: --config=host carries the S-CORE feature flags (see .bazelrc)
-bazel build --config=host -c opt //src/benchmark:score_pingpong_bench
-BIN=bazel-bin/src/benchmark/score_pingpong_bench
-CFG=$PWD/src/benchmark/etc/mw_com_config.json
+<pre><code># both topologies on cores 2 and 3, under the normal scheduler (no sudo)
+export BENCH_SCHED=other
+BENCH_MODE=single src/benchmark/run_benchmark.sh
+BENCH_MODE=split  src/benchmark/run_benchmark.sh
 
-# single process, pinned to cores 2 and 3
-taskset -c 2,3 $BIN --role=both --service_instance_manifest=$CFG \
-  --benchmark_repetitions=5 --benchmark_out=single.json --benchmark_out_format=json
+# the same exchange without mw::com, for comparison
+BENCH_TOOL=baseline BENCH_MODE=single src/benchmark/run_benchmark.sh
+BENCH_TOOL=baseline BENCH_MODE=split  src/benchmark/run_benchmark.sh
 
-# two processes: reflector on core 3, master on core 2
-taskset -c 3 $BIN --role=reflector --service_instance_manifest=$CFG &
-taskset -c 2 $BIN --role=master --service_instance_manifest=$CFG \
-  --benchmark_repetitions=5 --benchmark_out=split.json --benchmark_out_format=json
-kill %1
-
-# condense for this page
-tools/summarise_results.py --label "single process" single.json \
-  --label "two processes" split.json --out site/data/results.json</code></pre>
+# condense for this page, and publish the raw files next to it
+tools/summarise_results.py \
+  --label "single process" benchmark_results/mwcom_single_*.json benchmark_results/baseline_single_*.json \
+  --label "two processes"  benchmark_results/mwcom_split_*.json  benchmark_results/baseline_split_*.json \
+  --machine "..." --out site/data/results.json</code></pre>
 <p>Pick two cores that are <em>different physical cores</em>: on this CPU, logical CPUs 2 and 10
 are the two hyper-threads of one core, so 2 and 3 are used. Check yours with
 <code>cat /sys/devices/system/cpu/cpu2/topology/thread_siblings_list</code>.</p>
@@ -366,8 +377,9 @@ are the two hyper-threads of one core, so 2 and 3 are used. Check yours with
 <ol>
   <li>Boot with <code>isolcpus=2,3 nohz_full=2,3 rcu_nocbs=2,3</code> so that nothing else runs on
   the measurement cores.</li>
-  <li>Run <code>src/benchmark/run_benchmark.sh</code>. It adds <code>chrt -f 99</code>
-  (<code>SCHED_FIFO</code>) and, as root, <code>mlockall</code>.</li>
+  <li>Run <code>src/benchmark/run_benchmark.sh</code> without <code>BENCH_SCHED=other</code>. It adds
+  <code>chrt -f 99</code> (<code>SCHED_FIFO</code>) and <code>mlockall</code>. On isolated cores this is
+  a must for a single process: the normal scheduler would leave all its threads on one of them.</li>
   <li>Set the <code>performance</code> CPU governor and plug in the laptop. This run used
   <code>powersave</code> with the <code>balance_performance</code> energy preference.</li>
   <li>Check the machine itself with <code>cyclictest</code> on the same cores, so that a bad tail can
@@ -379,7 +391,7 @@ happen is the best way to learn what real-time tuning actually buys.</p>
 <footer>
   <p>Source, benchmark code with learning comments, and the knowledge base:
   <a href="https://github.com/intilinux-eng/scrample-pingpong-bench">github.com/intilinux-eng/scrample-pingpong-bench</a>.
-  Raw data for this page: <a href="data/results.json">data/results.json</a>.</p>
+  Data of this page: <a href="data/results.json">data/results.json</a>.</p>
 </footer>
 </main>
 
@@ -396,15 +408,18 @@ happen is the best way to learn what real-time tuning actually buys.</p>
     { key: "BM_PingPong", name: "PingPong (filled before timing)", color: "--series-2" },
     { key: "BM_PingPong_FullEcho", name: "FullEcho (fill + copy timed)", color: "--series-3" }
   ];
-  var TOPO = [
-    { name: "Single process", tiny: "Single", color: "--series-1" },
-    { name: "Two processes", tiny: "Two", color: "--series-2" }
-  ];
+  var RUN_COLORS = ["--series-1", "--series-2", "--series-3"];
+  // The baseline (ipc_baseline_bench) that does the same kind of wake-up as the run.
+  var BASELINES = {
+    "single process": { key: "BM_Baseline_Futex", name: "without mw::com (futex)" },
+    "two processes": { key: "BM_Baseline_UnixSocket", name: "without mw::com (Unix socket)" },
+    polling: { key: "BM_Baseline_Spin", name: "without mw::com (spinning)" }
+  };
   var PCTL = [
-    { key: "oneway_p50_ns", name: "p50" },
-    { key: "oneway_p99_ns", name: "p99" },
-    { key: "oneway_p999_ns", name: "p99.9" },
-    { key: "oneway_max_ns", name: "max" }
+    { key: "rtt_p50_ns", name: "p50" },
+    { key: "rtt_p99_ns", name: "p99" },
+    { key: "rtt_p999_ns", name: "p99.9" },
+    { key: "rtt_max_ns", name: "max" }
   ];
   var SVGNS = "http://www.w3.org/2000/svg";
   var tooltip = document.getElementById("tooltip");
@@ -421,7 +436,10 @@ happen is the best way to learn what real-time tuning actually buys.</p>
     if (parent) parent.appendChild(node);
     return node;
   }
+  // Values are missing where a run has too few samples for a percentile.
+  function known(v) { return typeof v === "number" && isFinite(v); }
   function us(v) {
+    if (!known(v)) return "–";
     if (v >= 1000) return Math.round(v).toLocaleString("en-US") + " µs";
     if (v >= 100) return v.toFixed(0) + " µs";
     if (v >= 10) return v.toFixed(1) + " µs";
@@ -433,6 +451,21 @@ happen is the best way to learn what real-time tuning actually buys.</p>
   }
   function bigO(s) { return { "(1)": "O(1)", "lgN": "O(log N)", "N": "O(N)", "NlgN": "O(N log N)", "N^2": "O(N²)", "N^3": "O(N³)" }[s] || s; }
   function find(run, key) { return run.benchmarks[key] ? run.benchmarks[key].rows : []; }
+  function percent(v) { return known(v) ? Math.round(v) + " %" : "–"; }
+  function runName(run) {
+    var c = run.context, name = c.topology === "two processes" ? "Two processes" : "Single process";
+    if (c.reception === "polling") name += ", polling";
+    var extra = Number(c.listener_processes || 0) + Number(c.listeners_in_process || 0);
+    if (extra) name += ", " + extra + " more subscriber" + (extra > 1 ? "s" : "");
+    return name;
+  }
+  // The powers of ten around the values, for a logarithmic axis.
+  function decades(values) {
+    var logs = values.filter(known).map(function (v) { return Math.log10(v); });
+    var ticks = [], low = Math.floor(Math.min.apply(null, logs)), high = Math.ceil(Math.max.apply(null, logs));
+    for (var e = low; e <= high; e++) ticks.push(Number((Math.pow(10, e)).toPrecision(1)));
+    return ticks;
+  }
 
   // ---------------------------------------------------------------------------------------
   // Generic line chart: x positions are numbers, y is logarithmic (values in µs).
@@ -475,17 +508,24 @@ happen is the best way to learn what real-time tuning actually buys.</p>
 
     var cross = el("line", { y1: m.t, y2: m.t + ih, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
 
-    // Lines, end markers and end labels.
+    (cfg.references || []).forEach(function (r) {
+      el("line", { x1: m.l, x2: m.l + iw, y1: y(r.value), y2: y(r.value), stroke: "var(--text-muted)",
+        "stroke-width": 1, "stroke-dasharray": "5 4" }, svg);
+    });
+
+    // Lines, end markers and end labels. Points without a value are skipped.
     var labelY = [];
     cfg.series.forEach(function (s) {
-      var pts = s.values.map(function (v, i) { return [x(xs[i]), y(v)]; });
+      var pts = [], lastValue;
+      s.values.forEach(function (v, i) { if (known(v)) { pts.push([x(xs[i]), y(v)]); lastValue = v; } });
+      if (!pts.length) return;
       el("path", { d: "M" + pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join("L"),
         fill: "none", stroke: "var(" + s.color + ")", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
       pts.forEach(function (p) {
         el("circle", { cx: p[0], cy: p[1], r: 4, fill: "var(" + s.color + ")", stroke: "var(--surface-1)", "stroke-width": 2 }, svg);
       });
       var last = pts[pts.length - 1];
-      labelY.push({ y: last[1], s: s, x: last[0] });
+      labelY.push({ y: last[1], s: s, x: last[0], value: lastValue });
     });
     // Leader lines when end labels would collide: spread labels at least 14px apart.
     labelY.sort(function (a, b) { return a.y - b.y; });
@@ -496,7 +536,7 @@ happen is the best way to learn what real-time tuning actually buys.</p>
       var ty = L.ly || L.y;
       if (L.ly) el("line", { x1: L.x + 6, y1: L.y, x2: L.x + 14, y2: ty, stroke: "var(--axis)", "stroke-width": 1 }, svg);
       var t = el("text", { "class": "end-label", x: L.x + 16, y: ty + 4 }, svg);
-      t.textContent = (narrow ? L.s.tiny || L.s.short : L.s.short) + " " + us(L.s.values[L.s.values.length - 1]);
+      t.textContent = (narrow ? L.s.tiny || L.s.short : L.s.short) + " " + us(L.value);
     });
 
     // Crosshair + one tooltip for every series, on pointer and keyboard.
@@ -508,7 +548,9 @@ happen is the best way to learn what real-time tuning actually buys.</p>
       cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
       tooltip.textContent = "";
       h("div", cfg.xLabels[idx] + (cfg.tipSuffix || ""), tooltip).className = "tt-head";
-      cfg.series.slice().sort(function (a, b) { return b.values[idx] - a.values[idx]; }).forEach(function (s) {
+      cfg.series.filter(function (s) { return known(s.values[idx]); }).sort(function (a, b) {
+        return b.values[idx] - a.values[idx];
+      }).forEach(function (s) {
         var row = h("div", null, tooltip); row.className = "row";
         var key = h("i", null, row); key.style.background = "var(" + s.color + ")";
         h("b", us(s.values[idx]), row);
@@ -545,7 +587,8 @@ happen is the best way to learn what real-time tuning actually buys.</p>
     node.textContent = "";
     items.forEach(function (it) {
       var s = h("span", null, node);
-      var i = h("i", null, s); i.style.background = "var(" + it.color + ")";
+      var i = h("i", null, s);
+      if (it.color) i.style.background = "var(" + it.color + ")"; else i.className = "dashed";
       s.appendChild(document.createTextNode(it.name));
     });
   }
@@ -562,12 +605,36 @@ happen is the best way to learn what real-time tuning actually buys.</p>
     });
   }
 
+  // One button per run. Calls `draw` with the index of the chosen one.
+  function runButtons(node, runs, draw) {
+    runs.forEach(function (run, i) {
+      var b = h("button", runName(run), node);
+      b.type = "button";
+      b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+      b.addEventListener("click", function () {
+        node.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+        draw(i);
+      });
+    });
+    draw(0);
+  }
+
   function render(data) {
     var runs = data.runs;
 
+    // Runs from before December 2026 were published with the median of the maxima.
+    var maxNote = runs.some(function (run) { return run.max_is_median; })
+      ? "The max is the median of the repetitions' slowest round trips, because the raw files of this run are not published."
+      : "The max is the slowest round trip of all repetitions.";
+    document.getElementById("max-note").textContent = maxNote;
+    document.getElementById("max-note-tables").textContent = maxNote;
+
     // Headline tiles.
-    var single = runs[0], split = runs[1];
-    var nf1 = find(single, "BM_PingPong_NoFill"), nf2 = find(split, "BM_PingPong_NoFill");
+    function pick(topology) {
+      return runs.filter(function (r) { return r.context.topology === topology && r.context.reception !== "polling"; })[0];
+    }
+    var single = pick("single process") || runs[0], split = pick("two processes");
+    var nf1 = find(single, "BM_PingPong_NoFill");
     var fe1 = find(single, "BM_PingPong_FullEcho");
     var tiles = document.getElementById("tiles");
     function tile(label, value, sub) {
@@ -581,7 +648,7 @@ happen is the best way to learn what real-time tuning actually buys.</p>
     tile("Transfer, 10 MiB", us(r10), "same transfer, 163 840× the payload");
     tile("Fitted complexity", bigO(single.benchmarks.BM_PingPong_NoFill.big_o),
       "NoFill, RMS " + Math.round(single.benchmarks.BM_PingPong_NoFill.rms * 100) + " %");
-    tile("Two processes", us(nf2[0].rtt_us), "same transfer across a process boundary");
+    if (split) tile("Two processes", us(find(split, "BM_PingPong_NoFill")[0].rtt_us), "same transfer across a process boundary");
     tile("FullEcho, 10 MiB", us(fe1[fe1.length - 1].rtt_us), "fill + copy: the O(N) part");
 
     // Chart 1: RTT vs size.
@@ -589,42 +656,41 @@ happen is the best way to learn what real-time tuning actually buys.</p>
     var labels = nf1.map(function (r) { return r.label; });
     var xsLog = sizes.map(function (b) { return Math.log2(b); });
     var shorts = { BM_PingPong_NoFill: "NoFill", BM_PingPong: "PingPong", BM_PingPong_FullEcho: "FullEcho" };
-    legend(document.getElementById("legend-rtt"), BENCH);
     var runIdx = 0;
     function drawRtt() {
       var run = runs[runIdx];
       var series = BENCH.map(function (b) {
         return { color: b.color, short: shorts[b.key], values: find(run, b.key).map(function (r) { return r.rtt_us; }) };
       });
+      var baseline = BASELINES[run.context.reception === "polling" ? "polling" : run.context.topology];
+      var floor = baseline && find(run, baseline.key)[0];
+      var references = floor ? [{ name: baseline.name + ", " + us(floor.rtt_us), value: floor.rtt_us }] : [];
+      legend(document.getElementById("legend-rtt"), BENCH.concat(references));
+      var all = series.concat(references.map(function (r) { return { values: [r.value] }; }));
       lineChart(document.getElementById("plot-rtt"), {
-        aria: "Line chart of round-trip time against payload size, " + run.label + ". NoFill stays flat; FullEcho grows to about 1 ms at 10 MiB.",
-        xs: xsLog, xLabels: labels, xTitle: "payload size", yTicks: [1, 10, 100, 1000, 10000], series: series, tipSuffix: " payload"
+        aria: "Line chart of round-trip time against payload size, " + run.label + ". NoFill stays flat; FullEcho grows with the size.",
+        xs: xsLog, xLabels: labels, xTitle: "payload size", series: series, references: references, tipSuffix: " payload",
+        yTicks: decades([].concat.apply([], all.map(function (s) { return s.values; })))
       });
       var tw = document.getElementById("table-rtt"); tw.textContent = "";
-      table(tw, "Median round-trip time, " + run.label, ["Payload"].concat(BENCH.map(function (b) { return shorts[b.key]; })),
+      table(tw, "Round-trip time, " + run.label, ["Payload"].concat(BENCH.map(function (b) { return shorts[b.key]; })),
         labels.map(function (l, i) { return [l].concat(series.map(function (s) { return us(s.values[i]); })); }));
     }
-    document.querySelectorAll(".chart-head .seg button").forEach(function (b) {
-      b.addEventListener("click", function () {
-        runIdx = +b.dataset.run;
-        b.parentNode.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
-        drawRtt();
-      });
-    });
-    drawRtt();
+    runButtons(document.getElementById("seg-rtt"), runs, function (i) { runIdx = i; drawRtt(); });
 
-    // Chart 2: percentiles, NoFill at 4 KiB, both topologies.
-    var at = function (run) { return find(run, "BM_PingPong_NoFill").filter(function (r) { return r.bytes === 4096; })[0]; };
-    legend(document.getElementById("legend-tail"), TOPO);
-    var tailSeries = runs.map(function (run, i) {
-      var row = at(run);
-      return { color: TOPO[i].color, short: TOPO[i].name, tiny: TOPO[i].tiny, values: PCTL.map(function (p) { return row[p.key] / 1000; }) };
+    // Chart 2: percentiles, NoFill at 4 KiB, for the first three runs.
+    var tailRuns = runs.slice(0, RUN_COLORS.length);
+    var tailSeries = tailRuns.map(function (run, i) {
+      var row = find(run, "BM_PingPong_NoFill").filter(function (r) { return r.bytes === 4096; })[0] || {};
+      return { color: RUN_COLORS[i], short: runName(run), tiny: runName(run).split(" ")[0],
+        values: PCTL.map(function (p) { return row[p.key] / 1000; }) };
     });
+    legend(document.getElementById("legend-tail"), tailSeries.map(function (s) { return { color: s.color, name: s.short }; }));
     function drawTail() {
       lineChart(document.getElementById("plot-tail"), {
-        aria: "Percentiles of one-way latency for NoFill at 4 KiB. p50 is a few microseconds; the maximum is tens to hundreds of microseconds.",
+        aria: "Percentiles of the round trip for NoFill at 4 KiB. The maximum is far above the p99.9.",
         xs: [0, 1, 2, 3], xLabels: PCTL.map(function (p) { return p.name; }), xTitle: "percentile",
-        yTicks: [1, 10, 100, 1000], series: tailSeries
+        yTicks: decades([].concat.apply([], tailSeries.map(function (s) { return s.values; }))), series: tailSeries
       });
     }
     drawTail();
@@ -638,44 +704,63 @@ happen is the best way to learn what real-time tuning actually buys.</p>
         if (w !== lastWidth) { lastWidth = w; tooltip.style.display = "none"; drawRtt(); drawTail(); }
       });
     });
-    table(document.getElementById("table-tail"), "One-way latency, NoFill at 4 KiB", ["Percentile"].concat(TOPO.map(function (t) { return t.name; })),
+    table(document.getElementById("table-tail"), "Round trip, NoFill at 4 KiB", ["Percentile"].concat(tailSeries.map(function (s) { return s.short; })),
       PCTL.map(function (p, i) { return [p.name].concat(tailSeries.map(function (s) { return us(s.values[i]); })); }));
 
-    // All tables.
-    var tablesRun = 0;
-    function drawTables() {
+    // All tables. mw::com first, then whatever else the run contains, such as the baseline.
+    runButtons(document.getElementById("seg-tables"), runs, function (i) {
       var node = document.getElementById("tables-all"); node.textContent = "";
-      var run = runs[tablesRun];
-      BENCH.forEach(function (b) {
-        var bench = run.benchmarks[b.key];
-        var cap = b.key + " — fitted " + bigO(bench.big_o) + ", RMS " + Math.round(bench.rms * 100) + " %";
+      var run = runs[i];
+      function addTable(caption, head, rows) {
         var wrap = h("div", null, node); wrap.className = "table-wrap";
-        table(wrap, cap, ["Payload", "RTT", "p50", "p99", "p99.9", "max", "jitter σ", "round trips/s"],
+        table(wrap, caption, head, rows);
+      }
+      function ns(r, key) { return us(r[key] / 1000); }
+      var known_families = BENCH.map(function (b) { return b.key; });
+      var others = Object.keys(run.benchmarks).filter(function (k) { return known_families.indexOf(k) < 0; });
+      known_families.concat(others).forEach(function (key) {
+        var bench = run.benchmarks[key];
+        if (!bench) return;
+        var fit = known(bench.rms) ? " — fitted " + bigO(bench.big_o) + ", RMS " + Math.round(bench.rms * 100) + " %" : "";
+        addTable(key + fit, ["Payload", "mean", "p50", "p99", "p99.9", "max", "jitter σ", "samples"],
           bench.rows.map(function (r) {
-            return [r.label, us(r.rtt_us), us(r.oneway_p50_ns / 1000), us(r.oneway_p99_ns / 1000), us(r.oneway_p999_ns / 1000),
-              us(r.oneway_max_ns / 1000), us(r.jitter_stddev_ns / 1000), Math.round(1e6 / r.rtt_us).toLocaleString("en-US")];
+            return [r.label, us(r.rtt_us), ns(r, "rtt_p50_ns"), ns(r, "rtt_p99_ns"), ns(r, "rtt_p999_ns"), ns(r, "rtt_max_ns"),
+              ns(r, "rtt_stddev_ns"), (r.samples_estimated ? "~" : "") + r.samples.toLocaleString("en-US")];
           }));
-      });
-    }
-    document.querySelectorAll("#seg-tables button").forEach(function (b) {
-      b.addEventListener("click", function () {
-        tablesRun = +b.dataset.run;
-        b.parentNode.querySelectorAll("button").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
-        drawTables();
+        if (known(bench.rows[0].ping_p50_ns)) {
+          addTable(key + ", leg by leg", ["Payload", "ping p50", "ping p99", "turnaround p50", "pong p50", "pong p99", "Send() p50",
+            "changed CPU (ping, pong)"],
+            bench.rows.map(function (r) {
+              return [r.label, ns(r, "ping_p50_ns"), ns(r, "ping_p99_ns"), ns(r, "turnaround_p50_ns"), ns(r, "pong_p50_ns"),
+                ns(r, "pong_p99_ns"), ns(r, "send_call_p50_ns"), percent(r.ping_cross_cpu_pct) + ", " + percent(r.pong_cross_cpu_pct)];
+            }));
+        }
       });
     });
-    drawTables();
 
     // Context.
     var dl = document.getElementById("context");
-    function ctx(k, v) { h("dt", k, dl); h("dd", v, dl); }
+    function ctx(k, v) { if (v) { h("dt", k, dl); return h("dd", v, dl); } }
     ctx("Date", data.date);
     ctx("Commit", data.commit);
     ctx("Machine", data.machine);
     ctx("Setup", data.setup);
+    var first = runs[0].context;
+    ctx("S-CORE", first.score_communication && "score_communication " + first.score_communication + ", score_baselibs " + first.score_baselibs);
+    ctx("CPU", first.cpu_model);
+    ctx("Kernel", first.kernel && first.kernel + ", PREEMPT_RT: " + first.preempt_rt + ", clock source " + first.clocksource);
+    ctx("Isolated CPUs", first.cpus_isolated);
+    ctx("Governor", first.governor);
+    ctx("Compiler", first.compiler);
     runs.forEach(function (run) {
       var c = run.context;
-      ctx("Load at start (" + run.label + ")", c.load_avg.map(function (v) { return v.toFixed(1); }).join(" / ") + " (1 / 5 / 15 min)");
+      ctx("Scheduler (" + runName(run) + ")", c.scheduler && c.scheduler + ", memory locked: " + c.memory_locked);
+      ctx("Load at start (" + runName(run) + ")", c.load_avg.map(function (v) { return v.toFixed(1); }).join(" / ") + " (1 / 5 / 15 min)");
+      var raw = ctx("Raw data (" + runName(run) + ")", run.raw.length ? " " : "not published");
+      run.raw.forEach(function (file, i) {
+        if (i) raw.appendChild(document.createTextNode(", "));
+        h("a", file.split("/").pop(), raw).href = "data/" + file;
+      });
     });
     ctx("Library", "Google Benchmark " + single.context.library_version + ", " + single.context.transport);
   }
