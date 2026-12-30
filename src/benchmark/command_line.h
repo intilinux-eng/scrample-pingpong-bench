@@ -50,6 +50,8 @@ inline std::optional<std::string_view> FlagValue(const std::string_view argument
     return argument.substr(flag.size() + 1U);
 }
 
+// A number of zero or more. Nothing if the text is anything else.
+//
 // Learning note: std::from_chars() reports garbage ("3x") and overflow as errors. atoi() would quietly
 // return a number.
 inline std::optional<int> ParseNumber(const std::string_view text)
@@ -64,6 +66,7 @@ inline std::optional<int> ParseNumber(const std::string_view text)
     return number;
 }
 
+// Nothing if the text is neither "handler" nor "polling".
 inline std::optional<Reception> ParseReception(const std::string_view text)
 {
     if (text == "handler")
@@ -77,6 +80,7 @@ inline std::optional<Reception> ParseReception(const std::string_view text)
     return std::nullopt;
 }
 
+// "2,3" becomes {2, 3}. Nothing if these are not two different numbers that a CPU can have.
 inline std::optional<CorePair> ParseCores(const std::string_view text)
 {
     const auto comma = text.find(',');
@@ -95,6 +99,7 @@ inline std::optional<CorePair> ParseCores(const std::string_view text)
     return CorePair{*master, *reflector};
 }
 
+// The opposite of ParseReception(), for the result file.
 inline const char* Name(const Reception reception) noexcept
 {
     return (reception == Reception::kPolling) ? "polling" : "handler";

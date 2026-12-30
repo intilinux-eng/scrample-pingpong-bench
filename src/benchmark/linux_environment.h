@@ -197,6 +197,8 @@ inline std::string CpuModel()
     return ArmCpuModel(ReadField("/proc/cpuinfo", "CPU implementer"), part) + (board.empty() ? "" : ", " + board);
 }
 
+// The scheduling policy of this process, for example "SCHED_FIFO 99", where 99 is the priority. docs/04 explains what
+// it changes.
 inline std::string DescribeScheduler()
 {
     struct sched_param parameters

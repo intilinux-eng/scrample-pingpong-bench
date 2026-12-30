@@ -111,6 +111,8 @@ struct RoundTripRecord
     }
 };
 
+// Keeps every round trip of one run and calculates the counters afterwards. Doing the calculation during the run
+// would disturb what is being measured.
 class RoundTripRecorder final
 {
   public:
@@ -161,6 +163,7 @@ class RoundTripRecorder final
     }
 
   private:
+    // Statistics of one field over all records. `&RoundTripRecord::ping` says which field.
     LatencyStats Summary(std::uint32_t RoundTripRecord::*const field) const
     {
         std::vector<double> values{};
@@ -211,6 +214,7 @@ class RoundTripRecorder final
         state.SetLabel("cpus " + Join(senders) + " > " + Join(reflectors) + " > " + Join(receivers));
     }
 
+    // {2, 3} becomes "2,3".
     static std::string Join(const std::set<std::uint16_t>& cpus)
     {
         std::string joined{};
@@ -221,8 +225,8 @@ class RoundTripRecorder final
         return joined;
     }
 
-    std::vector<RoundTripRecord> records_;
-    std::size_t size_{0U};
+    std::vector<RoundTripRecord> records_;  // room for the whole run from the start
+    std::size_t size_{0U};                  // how many of them are in use
 };
 
 }  // namespace pingpong

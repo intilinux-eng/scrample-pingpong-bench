@@ -76,14 +76,15 @@ using pingpong::Reception;
 
 using namespace std::chrono_literals;
 
-constexpr auto kConnectTimeout{30s};
-constexpr auto kConnectRetryInterval{50ms};
-constexpr unsigned int kWatchdogSeconds{30U};
+constexpr auto kConnectTimeout{30s};           // how long the Master waits for the Reflector to start
+constexpr auto kConnectRetryInterval{50ms};    // and how often it tries
+constexpr unsigned int kWatchdogSeconds{30U};  // see Watchdog
 
 // ---------------------------------------------------------------------------------------------
 // Shared memory
 // ---------------------------------------------------------------------------------------------
 
+// How the sender tells the receiver that there is a new message.
 enum class Mechanism : std::uint32_t
 {
     kFutex,
@@ -110,6 +111,7 @@ struct alignas(64) Mailbox
     std::uint32_t reflector_cpu{0U};
 };
 
+// Everything that the two sides share: a box for each direction.
 struct SharedState
 {
     Mailbox ping{};
@@ -123,6 +125,7 @@ static_assert(sizeof(std::atomic<std::uint32_t>) == sizeof(std::uint32_t), "same
 // System calls
 // ---------------------------------------------------------------------------------------------
 
+// For errors while the connection is being set up: prints the reason and ends the program.
 [[noreturn]] void Die(const char* const what)
 {
     std::cerr << what << " failed: " << std::strerror(errno) << '\n';
@@ -233,9 +236,13 @@ bool ReceiveNotification(const int fd) noexcept
 // Channel: the shared memory and the socket between the two sides
 // ---------------------------------------------------------------------------------------------
 
+// Each side has one. Publish() and Wait() are all that the two sides ever do with each other, so this is where the
+// three mechanisms differ.
 class Channel final
 {
   public:
+    // Makes the shared memory behind memory_fd part of this process. MAP_POPULATE touches it right away, so that no
+    // page fault happens during the measurement.
     Channel(FileDescriptor socket, const int memory_fd) : socket_{std::move(socket)}
     {
         void* const address =
@@ -317,6 +324,7 @@ class Channel final
 // memfd_create() makes shared memory without a name, and a file descriptor for it can be sent over a Unix
 // domain socket (SCM_RIGHTS). Nothing has to be deleted afterwards, not even after a crash.
 
+// The address of a Unix domain socket. For an abstract name the length says where the name ends.
 struct SocketAddress
 {
     struct sockaddr_un address
@@ -325,6 +333,7 @@ struct SocketAddress
     socklen_t length{0U};
 };
 
+// The name under which the two sides meet. The first byte stays zero, which makes the name abstract.
 SocketAddress RendezvousAddress() noexcept
 {
     constexpr std::string_view kName{"scrample-pingpong-baseline"};
@@ -336,6 +345,7 @@ SocketAddress RendezvousAddress() noexcept
     return result;
 }
 
+// Reflector, first step: a socket to which the Master can connect.
 FileDescriptor ListenForMaster()
 {
     FileDescriptor listener{::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0)};
@@ -356,6 +366,9 @@ union DescriptorMessage
     std::array<char, CMSG_SPACE(sizeof(int))> buffer;
 };
 
+// Reflector, second step: wait for the Master, create the shared memory and send it over. What is sent is a file
+// descriptor. It travels in the "control" part of a message, next to one byte of ordinary data, because a message
+// must have at least that.
 std::unique_ptr<Channel> AcceptMaster(const FileDescriptor& listener)
 {
     FileDescriptor socket{::accept4(listener.Get(), nullptr, nullptr, SOCK_CLOEXEC)};
@@ -398,6 +411,7 @@ std::unique_ptr<Channel> AcceptMaster(const FileDescriptor& listener)
     return channel;
 }
 
+// Master: connect as soon as the Reflector is there, and receive the shared memory from it.
 std::unique_ptr<Channel> ConnectToReflector()
 {
     const auto rendezvous = RendezvousAddress();
@@ -502,6 +516,7 @@ void Reflect(Channel& channel) noexcept
     }
 }
 
+// Sends the pings and measures.
 class Master final
 {
   public:
@@ -510,6 +525,7 @@ class Master final
     Master& operator=(const Master&) = delete;
     Master(Master&&) = delete;
     Master& operator=(Master&&) = delete;
+    // Tells the Reflector that there is no next ping, so that it ends as well.
     ~Master()
     {
         const Watchdog watchdog{};
@@ -562,24 +578,26 @@ class Master final
 
   private:
     std::unique_ptr<Channel> channel_;
-    Mechanism mechanism_{Mechanism::kFutex};
-    std::uint32_t sequence_{0U};
+    Mechanism mechanism_{Mechanism::kFutex};  // both sides start with this one, see Reflect()
+    std::uint32_t sequence_{0U};              // number of the last ping
 };
 
 // Non-owning. Set by main() before the benchmarks run and cleared before the Master is destroyed.
 Master* g_master{nullptr};
-bool g_benchmark_failed{false};
+bool g_benchmark_failed{false};  // makes the program return an error at the end
 
 // ---------------------------------------------------------------------------------------------
 // Benchmarks
 // ---------------------------------------------------------------------------------------------
 
+// Gives up on this benchmark. The message appears in the output, and the program returns an error at the end.
 void Fail(benchmark::State& state, const char* const message)
 {
     g_benchmark_failed = true;
     state.SkipWithError(message);
 }
 
+// The loop behind all three benchmarks. The counterpart of RunPingPong() in pingpong_bench.cpp.
 void RunBaseline(benchmark::State& state, const Mechanism mechanism)
 {
     if (state.max_iterations > pingpong::RoundTripRecorder::kMaxRoundTrips)
@@ -608,6 +626,7 @@ void RunBaseline(benchmark::State& state, const Mechanism mechanism)
         }
         state.SetIterationTime(std::chrono::duration<double>(std::chrono::nanoseconds{record->round_trip}).count());
         recorder.Add(*record);
+        // Not after every round trip, because alarm() is a system call. 65 536 round trips take a second or two.
         if (++round_trips % 65536U == 0U)
         {
             watchdog.Reset();
@@ -621,19 +640,21 @@ void RunBaseline(benchmark::State& state, const Mechanism mechanism)
 // Command line
 // ---------------------------------------------------------------------------------------------
 
+// What this process does.
 enum class Role
 {
-    kBoth,
-    kMaster,
-    kReflector,
+    kBoth,       // Master and Reflector, one thread each
+    kMaster,     // sends pings and measures
+    kReflector,  // answers pings
 };
 
+// The command line. PrintUsage() explains the flags.
 struct Options
 {
     Role role{Role::kBoth};
     Reception reception{Reception::kHandler};
     std::optional<pingpong::CorePair> cores{};
-    std::vector<char*> benchmark_args{};
+    std::vector<char*> benchmark_args{};  // everything that is left for Google Benchmark
 };
 
 void PrintUsage(const char* const program)
@@ -644,6 +665,8 @@ void PrintUsage(const char* const program)
               << "  --cores=<master>,<reflector>    pin the two threads of a single process\n";
 }
 
+// Picks out the flags of this program and leaves all others to Google Benchmark. If the command line makes no sense,
+// it explains the first problem on stderr and returns nothing.
 std::optional<Options> ParseOptions(const int argc, char** const argv)
 {
     Options options{};
@@ -701,6 +724,7 @@ int main(int argc, char** argv)
     auto& options = *parsed;
     pingpong::LockMemory();
 
+    // A Reflector process needs nothing else.
     if (options.role == Role::kReflector)
     {
         const auto listener = ListenForMaster();
@@ -709,6 +733,7 @@ int main(int argc, char** argv)
         return EXIT_SUCCESS;
     }
 
+    // Google Benchmark gets an argc and argv of its own, with the flags that ParseOptions() has left over.
     auto benchmark_argc = static_cast<int>(options.benchmark_args.size());
     options.benchmark_args.push_back(nullptr);
     benchmark::Initialize(&benchmark_argc, options.benchmark_args.data());
@@ -718,6 +743,7 @@ int main(int argc, char** argv)
         return EXIT_FAILURE;
     }
 
+    // Registered here and not with the BENCHMARK macro, because which ones run depends on --reception.
     const auto add_benchmark = [](const char* const name, const Mechanism mechanism) {
         benchmark::RegisterBenchmark(name, RunBaseline, mechanism)
             ->UseManualTime()
@@ -734,6 +760,7 @@ int main(int argc, char** argv)
         add_benchmark("BM_Baseline_UnixSocket", Mechanism::kUnixSocket);
     }
 
+    // Goes into the "context" block at the top of the result file.
     benchmark::AddCustomContext("transport", "none (baseline without mw::com)");
     benchmark::AddCustomContext("topology", options.role == Role::kBoth ? "single process" : "two processes");
     benchmark::AddCustomContext("reception", pingpong::Name(options.reception));
@@ -759,6 +786,7 @@ int main(int argc, char** argv)
 
     std::size_t benchmarks_run{0U};
     {
+        // The braces end the life of the Master, and with it the Reflector, before the thread is joined below.
         Master master{ConnectToReflector()};
         g_master = &master;
         benchmarks_run = benchmark::RunSpecifiedBenchmarks();

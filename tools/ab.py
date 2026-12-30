@@ -37,14 +37,16 @@ from pathlib import Path
 import summarise_results
 
 ROOT = Path(__file__).resolve().parent.parent
-AB = ROOT / "ab"
+AB = ROOT / "ab"  # everything that this tool creates: sources, executables, results. Not under version control
 VERSIONS_FILE = ROOT / "tools" / "ab_versions.txt"
 BENCHMARK_DIR = Path("src") / "benchmark"
 TARGET = "score_pingpong_bench"
+# <processes>-<how a side waits for a message>, see BENCH_MODE and BENCH_RECEPTION in run_benchmark.sh.
 CONFIGURATIONS = ("single-handler", "split-handler", "single-polling", "split-polling")
 S_CORE_MODULES = ("score_communication", "score_baselibs")
 
-# 97.5 % quantile of Student's t distribution for 1 to 30 degrees of freedom.
+# 97.5 % quantile of Student's t distribution for 1 to 30 degrees of freedom. With few rounds the scatter itself is only
+# roughly known, and these factors widen the confidence interval to make up for it.
 T_975 = (12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.160, 2.145, 2.131,
          2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056, 2.052, 2.048, 2.045, 2.042)
 
@@ -60,6 +62,7 @@ def check_label(label: str) -> str:
 
 
 def read_versions() -> list[tuple[str, str]]:
+    """The releases to compare: (label, commit of this repository that uses it). The first one is the reference."""
     lines = (line.split("#")[0].split() for line in VERSIONS_FILE.read_text(encoding="utf-8").splitlines())
     versions = [words for words in lines if words]
     if any(len(words) != 2 for words in versions):
@@ -68,6 +71,7 @@ def read_versions() -> list[tuple[str, str]]:
 
 
 def pinned_version(module_file: str, module: str) -> str:
+    """The version of an S-CORE module that a MODULE.bazel asks for."""
     marker = f'bazel_dep(name = "{module}", version = "'
     if marker not in module_file:
         raise SystemExit(f"MODULE.bazel does not pin {module}")
@@ -75,12 +79,13 @@ def pinned_version(module_file: str, module: str) -> str:
 
 
 def git(*arguments: str) -> bytes:
+    """The output of a git command in this repository."""
     return subprocess.run(["git", "-C", str(ROOT), *arguments], check=True, stdout=subprocess.PIPE).stdout
 
 
 def prepare_sources(label: str, commit: str) -> Path:
     """A copy of the repository at `commit`, but with the benchmark of the working tree."""
-    if commit == ".":
+    if commit == ".":  # the newest release is the one that the working tree uses
         return ROOT
     tree = AB / "src" / label
     shutil.rmtree(tree, ignore_errors=True)  # Bazel's own output lives elsewhere, so this costs no rebuild
@@ -94,6 +99,7 @@ def prepare_sources(label: str, commit: str) -> Path:
 
 
 def build(_args: argparse.Namespace) -> None:
+    """Compiles the benchmark once for every release. ab/bin/<label>/ gets the executable and what it was made from."""
     harness = git("rev-parse", "--short", "HEAD").decode().strip()
     if git("status", "--porcelain", "--", str(BENCHMARK_DIR)):
         harness += "-modified"
@@ -132,6 +138,7 @@ def schedule(labels: list[str], rounds: int) -> list[list[str]]:
 
 
 def find_binaries(given: list[str] | None) -> dict[str, Path]:
+    """{label: executable}, from --binary if it was given and from ab/bin/ otherwise."""
     if given:
         pairs = [text.partition("=") for text in given]
         if any(not (label and path) for label, _, path in pairs):
@@ -152,6 +159,8 @@ def wait_until_idle(limit_s: float) -> None:
 
 
 def run(args: argparse.Namespace) -> None:
+    """Measures all releases, round after round. Every measurement is a run of run_benchmark.sh with one result file:
+    <results>/<configuration>/<label>/round-<number>.json"""
     binaries = find_binaries(args.binary)
     if len(binaries) < 2:
         raise SystemExit("nothing to compare: at least two binaries are needed")
@@ -174,6 +183,7 @@ def run(args: argparse.Namespace) -> None:
         for configuration in args.config:
             mode, reception = configuration.split("-")
             for label in order:
+                # The executable does not know its S-CORE versions. build() wrote them next to it.
                 context_file = binaries[label].parent / "context.json"
                 context = json.loads(context_file.read_text(encoding="utf-8")) if context_file.is_file() else {}
                 context["release"] = label
@@ -218,7 +228,10 @@ def load(path: Path) -> tuple[list[str], list[dict]]:
 
 
 def tabulate(results: list[dict], metric: str) -> dict:
-    """{(family, size): {release: {round: value}}} for one configuration."""
+    """Sorts the values of one configuration: {(family, size): {release: {round: value}}}
+
+    A family is a test, such as BM_PingPong_NoFill. A value is missing if there were too few round trips for it.
+    """
     table: dict = {}
     for result in results:
         name = f"{result['release']}, round {result['round']}"
@@ -231,12 +244,16 @@ def tabulate(results: list[dict], metric: str) -> dict:
 
 
 def relative_change(reference: dict[int, float], other: dict[int, float]) -> dict[int, float]:
-    """ln(other / reference) of every round that has both. Pairing by round removes what the whole round had in
-    common, such as the temperature of the machine."""
+    """ln(other / reference) of every round that has both.
+
+    Pairing by round removes what the whole round had in common, such as the temperature of the machine. The logarithm
+    makes "half" and "double" equally large, which percentages (-50 % and +100 %) are not.
+    """
     return {index: math.log(other[index] / reference[index]) for index in reference.keys() & other.keys()}
 
 
 def t_975(degrees_of_freedom: int) -> float:
+    """The 97.5 % quantile of Student's t distribution. Python's library does not have it."""
     if degrees_of_freedom <= len(T_975):
         return T_975[degrees_of_freedom - 1]
     # The first terms of the Cornish-Fisher series. From 31 on the error is below 0.0001.
@@ -245,13 +262,17 @@ def t_975(degrees_of_freedom: int) -> float:
 
 
 def confidence_interval(changes: list[float]) -> tuple[float, float, float]:
-    """Mean change with a 95 % confidence interval, as fractions: 0.05 is 5 % slower."""
+    """Mean change with a 95 % confidence interval, as fractions: 0.05 is 5 % slower.
+
+    `changes` are logarithms from relative_change(), one for each round. expm1() turns them back into fractions.
+    """
     mean = statistics.fmean(changes)
     margin = t_975(len(changes) - 1) * statistics.stdev(changes) / math.sqrt(len(changes))
     return tuple(math.expm1(value) for value in (mean, mean - margin, mean + margin))
 
 
 def describe(changes: dict[int, float]) -> str:
+    """The text for a table: "-7.2 % (-8.1 … -6.3)", with a ≈ in front if the interval contains zero."""
     if len(changes) < 3:
         return "too few rounds"
     mean, low, high = (100.0 * value for value in confidence_interval(list(changes.values())))
@@ -259,7 +280,20 @@ def describe(changes: dict[int, float]) -> str:
     return f"{unclear}{mean:+.1f} % ({low:+.1f} … {high:+.1f})"
 
 
+def change_over_all_sizes(values_by_size: list[dict], reference: str, release: str) -> dict[int, float]:
+    """One number per round: the mean of relative_change() over the payload sizes.
+
+    `values_by_size` has {release: {round: value}} for each size. The sizes of one round are not independent of each
+    other, because they share the state of the machine. Counting them as separate observations would make the
+    confidence interval look better than it is.
+    """
+    per_size = [relative_change(values[reference], values.get(release, {})) for values in values_by_size]
+    rounds = set.intersection(*(set(changes) for changes in per_size))
+    return {index: statistics.fmean(changes[index] for changes in per_size) for index in rounds}
+
+
 def compare_configuration(releases: list[str], results: list[dict], metric: str) -> list[str]:
+    """The Markdown table of one configuration and one metric, as a list of lines."""
     reference, *others = releases
     table = tabulate(results, metric)
     rows = []
@@ -267,25 +301,15 @@ def compare_configuration(releases: list[str], results: list[dict], metric: str)
         name = family.removeprefix("BM_PingPong").removeprefix("_") or "PingPong"
         # The reference has no value where it has too few samples for the percentile.
         sizes = [size for other, size in table if other == family and reference in table[other, size]]
-        changes_by_size: dict[str, list[dict[int, float]]] = {release: [] for release in others}
         for size in sizes:
             values = table[family, size]
-            cells = [name, summarise_results.size_label(size),
-                     f"{statistics.median(values[reference].values()) / 1000:.2f} µs"]
-            for release in others:
-                changes = relative_change(values[reference], values.get(release, {}))
-                changes_by_size[release].append(changes)
-                cells.append(describe(changes))
-            rows.append(cells)
+            median = statistics.median(values[reference].values()) / 1000
+            rows.append([name, summarise_results.size_label(size), f"{median:.2f} µs"] +
+                        [describe(relative_change(values[reference], values.get(release, {}))) for release in others])
         if len(sizes) > 1:
-            cells = [name, "all sizes", ""]
-            for release in others:
-                # One number per round, the mean over the sizes. Sizes of one round are not independent of each
-                # other, so they must not be counted as separate observations.
-                per_size = changes_by_size[release]
-                rounds = set.intersection(*(set(changes) for changes in per_size))
-                cells.append(describe({index: statistics.fmean(changes[index] for changes in per_size)
-                                       for index in rounds}))
+            values_by_size = [table[family, size] for size in sizes]
+            cells = [name, "all sizes", ""] + \
+                    [describe(change_over_all_sizes(values_by_size, reference, release)) for release in others]
             rows.append([f"**{cell}**" if cell else "" for cell in cells])
     if not rows:
         return [f"No values for {metric}.", ""]
@@ -301,6 +325,7 @@ def describe_machine(results: list[dict]) -> str:
 
 
 def compare(args: argparse.Namespace) -> None:
+    """Prints the tables, and with --publish also writes one file from which they can be printed again."""
     releases, results = load(args.run)
     rounds = max(result["round"] for result in results)
     print(describe_machine(results) + "\n")
@@ -315,6 +340,7 @@ def compare(args: argparse.Namespace) -> None:
             print("\n".join(compare_configuration(releases, chosen, metric)))
     if args.publish:
         args.publish.parent.mkdir(parents=True, exist_ok=True)
+        # One result on each line, so that a diff shows which ones have changed.
         lines = ",\n".join(json.dumps(result, separators=(",", ":")) for result in results)
         text = f'{{"releases": {json.dumps(releases)},\n"results": [\n{lines}\n]}}\n'
         args.publish.write_text(text, encoding="utf-8")

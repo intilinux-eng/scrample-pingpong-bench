@@ -23,6 +23,8 @@ from unittest import mock
 import summarise_results as tool
 
 
+# One repetition of a benchmark, as Google Benchmark writes it into the result file. The values rise with the index, so
+# that a test can tell which repetition a number came from.
 def repetition(index: int, rtt_max: float, samples: int = 20_000, size: int = 64, **more) -> dict:
     return {
         "name": f"BM_Test/bytes:{size}", "run_name": f"BM_Test/bytes:{size}/manual_time", "run_type": "iteration",
@@ -34,6 +36,7 @@ def repetition(index: int, rtt_max: float, samples: int = 20_000, size: int = 64
     }
 
 
+# A whole result file. The context has things in it that must not be published.
 def result_file(*entries: dict) -> dict:
     return {
         "context": {"date": "2026-12-30T10:00:00+01:00", "host_name": "my-laptop",

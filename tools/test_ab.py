@@ -30,6 +30,8 @@ import ab
 
 
 class Schedule(unittest.TestCase):
+    """The order of the releases must not favour one of them."""
+
     def test_every_release_is_in_every_position_equally_often(self):
         for count in (2, 3, 4):
             labels = list("ABCD"[:count])
@@ -43,6 +45,8 @@ class Schedule(unittest.TestCase):
 
 
 class Settle(unittest.TestCase):
+    """Waiting for the machine to calm down, with a clock and a load that the test makes up."""
+
     def test_waits_for_the_load_to_drop_but_not_forever(self):
         clock = itertools.count(step=10)
         loads = iter([(8.0, 0, 0), (2.0, 0, 0), (0.5, 0, 0)])
@@ -59,6 +63,8 @@ class Settle(unittest.TestCase):
 
 
 class Statistics(unittest.TestCase):
+    """The confidence intervals, against tables, by hand and in a simulation."""
+
     def test_t_quantiles(self):
         # Reference values from the usual tables.
         for degrees, expected in ((1, 12.706), (11, 2.201), (30, 2.042), (40, 2.021), (120, 1.980)):
@@ -92,7 +98,10 @@ class Statistics(unittest.TestCase):
 
 
 class Compare(unittest.TestCase):
+    """The tables, from result files that the test writes itself."""
+
     def write_run(self, folder: Path) -> None:
+        """A run of 6 rounds in which "new" takes half the time of "old"."""
         folder.mkdir()
         # The reference is the first one, not the first in the alphabet.
         (folder / "releases.json").write_text('["old", "new"]', encoding="utf-8")
@@ -109,6 +118,7 @@ class Compare(unittest.TestCase):
                 file.write_text(json.dumps({"context": context, "benchmarks": rows}), encoding="utf-8")
 
     def output_of(self, **arguments) -> str:
+        """What `tools/ab.py compare` prints."""
         arguments = {"metric": ["rtt_p50_ns"], "publish": None, **arguments}
         with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(io.StringIO()):
             ab.compare(argparse.Namespace(**arguments))
@@ -138,7 +148,8 @@ class Compare(unittest.TestCase):
         def table(reference_sizes: tuple[int, ...]) -> str:
             results = [result(release, index, sizes) for index in range(1, 7)
                        for release, sizes in (("old", reference_sizes), ("new", (64, 512, 4096)))]
-            return "\n".join(ab.compare_configuration(["old", "new"], results, "rtt_p999_ns"))
+            with contextlib.redirect_stderr(io.StringIO()):  # it warns about the empty files of the last case
+                return "\n".join(ab.compare_configuration(["old", "new"], results, "rtt_p999_ns"))
 
         self.assertIn("| FullEcho | 512 B | 1.00 µs |", table((64, 512)))
         self.assertIn("| **FullEcho** | **all sizes** |", table((64, 512)))
@@ -148,6 +159,8 @@ class Compare(unittest.TestCase):
 
 
 class Build(unittest.TestCase):
+    """The sources that `tools/ab.py build` puts together for an older release, in a small repository of its own."""
+
     def test_old_release_gets_the_current_benchmark_and_keeps_its_own_pins(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

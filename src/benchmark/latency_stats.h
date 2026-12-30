@@ -35,6 +35,7 @@ namespace pingpong
 // rule of thumb. It asks for 1 000 samples for a p99 and 10 000 for a p99.9.
 constexpr std::size_t kMinSamplesBeyondPercentile{10U};
 
+// What Summarise() returns. The values have the unit of the samples, here nanoseconds.
 struct LatencyStats
 {
     std::size_t samples{0U};

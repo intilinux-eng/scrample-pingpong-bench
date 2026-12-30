@@ -72,6 +72,7 @@ def warn(message: str) -> None:
 
 
 def size_label(size: int) -> str:
+    """4096 becomes "4 KiB"."""
     if size == 0:
         return "none"
     if size >= 1 << 20:
@@ -103,6 +104,7 @@ def counters_of(entry: dict) -> dict:
 
 
 def drop_unsupported_percentiles(row: dict) -> None:
+    """Removes the percentiles for which there were too few round trips, see the text at the top."""
     for key in list(row):
         for suffix, needed in SAMPLES_NEEDED.items():
             if key.endswith(suffix) and row["samples"] < needed:
@@ -187,6 +189,7 @@ def summarise(raw: dict, name: str) -> dict:
 
 
 def check_context(context: dict, benchmarks: dict, name: str) -> None:
+    """Warns about results that cannot mean what they seem to mean."""
     if "transport" in context and "mw::com" in context["transport"].split("(")[0] and \
             "score_communication" not in context:
         warn(f"{name} does not say which version of S-CORE it measured. src/benchmark/run_benchmark.sh records it.")
@@ -196,6 +199,9 @@ def check_context(context: dict, benchmarks: dict, name: str) -> None:
                 warn(f"{name}: in {family} at {row['label']} all threads shared one CPU ({row.get('cpus')}). "
                      "That measures context switches, not messages between two cores, see docs/04.")
                 return
+
+
+# --- tables -----------------------------------------------------------------------------------------
 
 
 def microseconds(row: dict, key: str) -> str:
@@ -212,6 +218,7 @@ def markdown_table(head: list[str], rows: list[list[str]]) -> list[str]:
 
 
 def markdown(label: str, run: dict) -> str:
+    """Two tables for every benchmark of a run: the round trips, and the two directions on their own."""
     out = [f"### {label}", ""]
     for family, data in run["benchmarks"].items():
         rows = data["rows"]
@@ -235,6 +242,9 @@ def markdown(label: str, run: dict) -> str:
     return "\n".join(out)
 
 
+# --- published copies of the result files -----------------------------------------------------------
+
+
 def raw_name(path: Path, context: dict) -> str:
     """The name of the published copy. It starts with the date unless the name has a time stamp already."""
     if re.search(r"\d{8}T\d{6}", path.stem):
@@ -248,6 +258,9 @@ def write_raw(raw: dict, path: Path) -> None:
     rows = ",\n".join(json.dumps(entry, separators=(",", ":")) for entry in raw["benchmarks"])
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f'{{"context": {json.dumps(context, indent=1)},\n"benchmarks": [\n{rows}\n]}}\n', encoding="utf-8")
+
+
+# --- command line -----------------------------------------------------------------------------------
 
 
 def main() -> int:

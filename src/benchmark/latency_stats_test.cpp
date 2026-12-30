@@ -34,6 +34,7 @@ namespace
 
 int g_failures{0};
 
+// Reports a wrong result and goes on, so that one run shows all of them.
 void Check(const bool condition, const std::string_view what)
 {
     if (!condition)
@@ -53,6 +54,7 @@ std::vector<double> ShuffledRanks(const std::size_t count)
     return samples;
 }
 
+// All values of a distribution that can be calculated by hand.
 void TestKnownDistribution()
 {
     auto samples = ShuffledRanks(10000U);
@@ -68,6 +70,7 @@ void TestKnownDistribution()
     Check(std::abs(stats.stddev - std::sqrt((1.0e8 - 1.0) / 12.0)) < 1.0e-6, "stddev");
 }
 
+// 10 001 samples: the ranks are not whole numbers, and "nearest rank" means the next one up.
 void TestRankIsRoundedUp()
 {
     auto samples = ShuffledRanks(10001U);
@@ -77,6 +80,7 @@ void TestRankIsRoundedUp()
     Check(stats.p999 == 9991.0, "p99.9 of 10001 samples is rank 9991");
 }
 
+// The limits of kMinSamplesBeyondPercentile, one sample below and exactly at each of them.
 void TestPercentilesNeedEnoughSamples()
 {
     auto nineteen = ShuffledRanks(19U);
@@ -95,6 +99,7 @@ void TestPercentilesNeedEnoughSamples()
     Check(!pingpong::Summarise(below_p999).p999.has_value(), "9999 samples do not support a p99.9");
 }
 
+// Nothing to calculate with. It must not crash or divide by zero.
 void TestDegenerateInputs()
 {
     std::vector<double> none{};

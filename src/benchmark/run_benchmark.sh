@@ -21,6 +21,14 @@
 # Run it as your normal user. For SCHED_FIFO it calls sudo once, to raise its own limits for real-time
 # priority and locked memory. Neither the build nor the benchmark runs as root.
 #
+# What it does, in this order:
+#   1. check the settings, and warn about everything on this machine that would spoil the numbers
+#   2. build the benchmark
+#   3. raise the limits for real-time priority and locked memory
+#   4. remove shared memory that a run of another user has left behind
+#   5. start the processes, each on its own CPU: the listeners, the Reflector, the Master
+#   6. look at how all of them ended
+#
 # What to measure:
 #   BENCH_TOOL       mwcom    = score_pingpong_bench, through score::mw::com
 #                    baseline = ipc_baseline_bench, the same exchange without it
@@ -79,6 +87,7 @@ readonly FORMAT="${BENCH_FORMAT:-json}"
 readonly REPS="${BENCH_REPS:-5}"
 readonly BAZEL_CONFIG="${BAZEL_CONFIG:-host}"
 
+# die <text>: ends the script. cleanup() below then stops what is still running.
 die() {
     echo "error: $*" >&2
     exit 1
@@ -113,7 +122,7 @@ pinned_version() {
     echo "${version:-unknown}"
 }
 
-# --- Validate the request -----------------------------------------------------
+# --- 1. Check the settings and the machine ------------------------------------
 
 [[ "${TOOL}" == "mwcom" || "${TOOL}" == "baseline" ]] || die "BENCH_TOOL must be 'mwcom' or 'baseline'"
 [[ "${MODE}" == "single" || "${MODE}" == "split" ]] || die "BENCH_MODE must be 'single' or 'split'"
@@ -123,6 +132,7 @@ pinned_version() {
 [[ "${RT_PRIO}" =~ ^[1-9][0-9]?$ ]] || die "BENCH_RT_PRIO must be 1-99"
 [[ "${LISTENERS}" =~ ^[0-7]$ ]] || die "BENCH_LISTENERS must be 0-7"
 
+# Settings whose default depends on other settings.
 default_sched="fifo"
 [[ "${RECEPTION}" == "handler" ]] || default_sched="other"
 readonly SCHED="${BENCH_SCHED:-${default_sched}}"
@@ -154,6 +164,7 @@ readonly MASTER_CORE="${CORES%,*}"
 readonly REFLECTOR_CORE="${CORES#*,}"
 [[ "${MASTER_CORE}" != "${REFLECTOR_CORE}" ]] || die "BENCH_CORES must name two different cores"
 
+# Better to fail now than after a build of several minutes.
 required_tools=(taskset)
 [[ "${SCHED}" == "other" ]] || required_tools+=(chrt)
 [[ -n "${BENCH_BINARY:-}" ]] || required_tools+=(bazel)
@@ -162,6 +173,8 @@ for tool in "${required_tools[@]}"; do
     command -v "${tool}" >/dev/null 2>&1 || die "'${tool}' not found in PATH"
 done
 
+# Isolated CPUs are those that the scheduler leaves alone (boot option isolcpus). What runs on other CPUs is
+# interrupted by whatever else the machine has to do.
 isolated=""
 if [[ -r /sys/devices/system/cpu/isolated ]]; then
     isolated="$(</sys/devices/system/cpu/isolated)"
@@ -195,7 +208,7 @@ if [[ "${MODE}" == "single" && "${RECEPTION}" == "handler" && "${SCHED}" == "oth
         "will share one. Use BENCH_SCHED=fifo, BENCH_MODE=split, or cores that are not isolated"
 fi
 
-# --- Build (as the invoking user) ---------------------------------------------
+# --- 2. Build (as the invoking user) ------------------------------------------
 
 cd "${REPO_ROOT}"
 if [[ -z "${BENCH_BINARY:-}" ]]; then
@@ -211,7 +224,7 @@ if ((${load%.*} >= 2)); then
     warn "the load average is ${load}. For a clean tail wait until it has dropped, and run again"
 fi
 
-# --- Prepare the commands -------------------------------------------------------
+# --- 3. Description of the run, and limits for real time ------------------------
 
 # What the binary cannot know about itself. The rest of the context block (kernel, governor, scheduler,
 # isolated CPUs, ...) is added by the program.
@@ -255,7 +268,7 @@ if [[ "${SCHED}" == "fifo" ]]; then
     fi
 fi
 
-# --- Leftovers of earlier runs ----------------------------------------------------
+# --- 4. Leftovers of earlier runs -------------------------------------------------
 
 # mw::com leaves shared memory behind when a provider stops before its consumers (docs/05). The next run
 # normally replaces it. It cannot if the files belong to another user, for example to root after a run with sudo,
@@ -276,7 +289,7 @@ if [[ "${TOOL}" == "mwcom" ]]; then
     done
 fi
 
-# --- Run ------------------------------------------------------------------------
+# --- 5. Run ---------------------------------------------------------------------
 
 mkdir -p "$(dirname -- "${OUT}")"
 scratch="$(mktemp -d)"
@@ -305,6 +318,8 @@ launch_on() {
     launch=(taskset -c "${cpu_list}" "${scheduling[@]}" "${BINARY}" "$@")
 }
 
+# Whatever happens, no process stays behind. The trap calls cleanup() on every way out of this script, also after
+# die() and after Ctrl+C. A process that has been waited for already is taken off these lists.
 listener_pids=()
 reflector_pid=""
 cleanup() {
@@ -389,9 +404,11 @@ else
     launch_on "${MASTER_CORE}" --role=master "${common_args[@]}" "${benchmark_args[@]}"
     "${launch[@]}" || status=$?
 
-    # Look at how the others ended. One that crashed would otherwise go unnoticed, and the result would describe
-    # something else than what was asked for. The baseline's Reflector ends together with its Master, all programs
-    # that use mw::com wait for a signal.
+    # --- 6. How did the others end? ---
+    #
+    # A process that crashed would otherwise go unnoticed, and the result would describe something else than what was
+    # asked for. The baseline's Reflector ends together with its Master, all programs that use mw::com wait for a
+    # signal.
     if ((status == 0)); then
         pid="${reflector_pid}"
         reflector_pid=""
