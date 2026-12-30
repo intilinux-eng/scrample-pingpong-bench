@@ -21,13 +21,11 @@ Restart if Windows asks you to. Then open "Ubuntu" from the Start menu and creat
 In the Ubuntu terminal:
 
 ```bash
-sudo apt update && sudo apt install -y build-essential git util-linux python3
+sudo apt update && sudo apt install -y build-essential curl git util-linux python3
 sudo curl -fsSL -o /usr/local/bin/bazel \
-  https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
+  https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-$(dpkg --print-architecture)
 sudo chmod +x /usr/local/bin/bazel
 ```
-
-If your PC has an ARM processor, take `bazelisk-linux-arm64` instead.
 
 The `bazel` you just installed is actually Bazelisk. It reads `.bazelversion` and downloads the right Bazel the first time you
 use it.

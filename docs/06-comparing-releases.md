@@ -125,8 +125,9 @@ tools/results_page.py "$raw"/machine-* --out site/data/results.json
 
 3. Open `site/index.html` in a browser. All numbers on the page come from the data, but the sentences around them do not. Read
    them once and check that they are still true.
-4. Put the printed entry at the top of the [results log](results-log.md), add what you observed, and copy its first table into
-   the README.
+4. Put the printed entry at the top of the [results log](results-log.md) and add what you observed.
+5. In the README, replace the table with the results by the first table of the entry. Check the table "How it was tested" and
+   the sentences too.
 
 **A new S-CORE release.** Update `MODULE.bazel`, check that the benchmark still builds, and add a line to
 `tools/ab_versions.txt`. Then measure.
