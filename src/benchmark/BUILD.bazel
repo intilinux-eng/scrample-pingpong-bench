@@ -13,7 +13,8 @@
 
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# Ping-pong latency / jitter / throughput benchmark for score::mw::com.
+# Two benchmarks: score_pingpong_bench measures latency, jitter and throughput of score::mw::com,
+# ipc_baseline_bench the same exchange without it.
 #
 # This package also works unchanged inside a fork of eclipse-score/scrample. There, add this line
 # to MODULE.bazel first (scrample does not depend on Google Benchmark):
@@ -32,7 +33,7 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
-# Statistics, counters, the description of the machine and the command line.
+# What both benchmarks share: statistics, counters, machine description, command line.
 cc_library(
     name = "bench_support",
     hdrs = [
@@ -62,5 +63,16 @@ cc_binary(
         ":bench_support",
         "@com_github_google_benchmark//:benchmark",
         "@score_communication//score/mw/com",
+    ],
+)
+
+cc_binary(
+    name = "ipc_baseline_bench",
+    srcs = ["ipc_baseline_bench.cpp"],
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":bench_support",
+        "@com_github_google_benchmark//:benchmark",
     ],
 )
