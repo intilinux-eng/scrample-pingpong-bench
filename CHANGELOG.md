@@ -6,16 +6,13 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 
 ## Work in progress
 
-- **Measuring S-CORE v1.0.0.** The first A/B pass compared v0.10.0 with v0.5.0-alpha (see
-  [2026-11-14](#2026-11-14)). The next pass should add v1.0.0, alternated with the older binaries on
-  the same machine; `tools/ab.py` does that now. Its results will go into the
-  [results log](docs/results-log.md) and the
-  [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/), which still shows the run
-  made at `score_communication` 0.1.1.
-- **Confirming where the speed-up comes from.** A comparison and a `perf` profile in a virtual machine
-  point to the data path: since 0.6.0 LoLa reaches shared memory through "local views" instead of offset
-  pointers ([docs/05](docs/05-lola-internals.md#receiving)). The notification has not changed. To be
-  repeated on the laptop, with `tools/ab.py run --config split-polling`.
+- **A machine of my own.** The published results now come from GitHub's ARM64 machines. They show how the releases differ, but
+  not the worst case, because other users share these machines. Next is a run on the laptop, or better on an ARM64 board, with
+  isolated cores.
+- **Lost notifications after a crash.** The README describes it under "Known issues". The next steps are to find the cause in
+  LoLa and to report it.
+- **A quicker wake-up.** On ARM64 a futex wakes up another process 1.4 to 2.2 µs faster than the Unix domain socket that LoLa
+  uses. To be discussed with the maintainers: there may be good reasons for the socket.
 - **Upstream.** [eclipse-score/scrample](https://github.com/eclipse-score/scrample) still pins
   v0.5.0-alpha. Its update PRs stall (the repository has no CODEOWNERS and no owning team in the
   S-CORE project plan). The plan is to ask on the S-CORE channels whether scrample is still
@@ -44,8 +41,15 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
   of the executable.
 - `run_benchmark.sh`: `BENCH_TOOL`, `BENCH_RECEPTION`, `BENCH_LISTENERS`, `BENCH_SCHED` and others, see the README.
 - Tests for the statistics and the tools, and a smoke test of every mode in CI, on x86-64 and on ARM64.
+- **Results for ARM64**, with S-CORE 1.0.0, 0.10.0 and 0.5.0-alpha: in the README, in the
+  [results log](docs/results-log.md) and on a new [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/)
+  that explains them in plain words. The raw data is in `site/data/raw/`. The page about the run on the laptop is still
+  there, as `laptop.html`.
 - The workflow `compare releases` measures on three of GitHub's ARM64 machines at once: the S-CORE releases against each
-  other, and all tests with the newest one.
+  other, and all tests with the newest one. [docs/06](docs/06-comparing-releases.md#on-githubs-arm64-machines) says how to start
+  it and how to publish a run.
+- `tools/results_page.py` makes the data of the results page from the raw files. No number on the page is typed by hand.
+- Comments for the functions, fields and phases that had none.
 - [docs/05](docs/05-lola-internals.md): how LoLa moves a sample (slots, the 64-bit status word,
   notifications, discovery, mixed criticality, crash recovery), checked against communication 0.7.0.
 

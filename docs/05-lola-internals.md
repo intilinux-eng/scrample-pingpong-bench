@@ -78,8 +78,8 @@ machine:
 | 0.7.0 | 0 % | 42 % | 1.12 µs |
 
 The 1.9 µs per round trip saved here are most of what the version comparison with receive handlers finds
-as well (2.5 µs in two processes, 2.7 µs in one). [06](06-comparing-releases.md) shows how to repeat this on
-other hardware.
+as well (2.5 µs in two processes, 2.7 µs in one). On ARM64 the picture is the same with smaller numbers: 1.0 µs less
+when polling, 1.1 µs in two processes that sleep and 1.2 µs in one ([06](06-comparing-releases.md#finding-out-where-a-difference-comes-from)).
 
 ### It is not a queue
 

@@ -79,30 +79,56 @@ tools/ab.py compare ab/runs/<time> --metric rtt_p50_ns --metric turnaround_p50_n
   did, the notification itself has not changed.
 - `turnaround` is `Allocate()` plus a header, without any communication.
 
-An example. In a virtual machine, from v0.5.0-alpha to v0.10.0:
+An example. On an ARM64 machine of GitHub (machine 1 of the [published run](results-log.md)), from v0.5.0-alpha to v0.10.0:
 
 | Configuration | v0.5.0-alpha | v0.10.0 | Difference | Change |
 |---|---|---|---|---|
-| `split-polling` | 3.05 µs | 1.13 µs | −1.9 µs | −62.7 % (−63.1 … −62.4) |
-| `split-handler` | 32.6 µs | 30.1 µs | −2.5 µs | −7.4 % (−7.9 … −6.8) |
-| `single-handler` | 28.2 µs | 25.5 µs | −2.7 µs | −9.8 % (−10.1 … −9.4) |
+| `split-polling` | 1.99 µs | 1.02 µs | −1.0 µs | −49.5 % (−50.2 … −48.7) |
+| `split-handler` | 18.8 µs | 17.7 µs | −1.1 µs | −6.0 % (−6.7 … −5.3) |
+| `single-handler` | 16.0 µs | 14.7 µs | −1.2 µs | −7.8 % (−8.7 … −6.8) |
 
-(p50 of the round trip, `BM_PingPong_NoFill`, mean over all sizes, 12 rounds, 2 vCPUs, GCC 13.) The
-percentages look unrelated, but in microseconds the three are close. Most of the gain is in the data path, and
-a profile shows what it is: [05](05-lola-internals.md#receiving). These are figures from a virtual machine. They
-show the method and suggest an explanation, they are not a performance claim.
+(p50 of the round trip, `BM_PingPong_NoFill`, mean over all sizes, 12 rounds.) The percentages look unrelated, but in
+microseconds the three are close. So most of the gain is in the part that they have in common, the data path. A profile
+shows what it is: [05](05-lola-internals.md#receiving).
 
-## On GitHub's machines, also ARM64
+## On GitHub's ARM64 machines
 
-The workflow [compare releases](../.github/workflows/compare-releases.yml) does all of this on GitHub's x86-64 and
-ARM64 machines, in about half an hour. Start it by hand from the Actions page, or give a pull request the label
-`compare releases`. The tables are in the summary of the run, all results in its artifacts.
+All published results come from the workflow [compare releases](../.github/workflows/compare-releases.yml). It does everything
+above on three of GitHub's ARM64 machines at the same time, and runs all tests with the newest release as well. Three machines,
+because a single one may have quirks. A difference that all three show is not a quirk. It takes about half an hour and costs
+nothing in a public repository.
 
-These are shared virtual machines. The *changes* in the tables mean something, because the releases take turns
-and the intervals show the noise. The times in microseconds are not performance results.
+These are virtual machines that GitHub shares between many users. The *changes* between releases mean something there, because
+the releases take turns and the intervals show the noise. The times in microseconds are only a rough guide, and the slowest
+round trips mean nothing.
 
-**v0.5.0-alpha on ARM64** needs help, because its `score_baselibs` links an x86-64 `libacl` on every machine. The
-later releases do not have this problem. Install `libacl1-dev` and let Bazel use that one instead:
+**Start it.** Open *Actions*, *compare releases*, *Run workflow*. Or give a pull request the label `compare releases`. To repeat
+it there, take the label off and put it on again. The tables are in the summary of the run.
+
+**Publish it.** `gh` is the command-line tool of GitHub. The number of the run is in the address of its page.
+
+```bash
+run=52732396299
+date=2026-12-30
+
+# 1. The raw files, a folder for each machine
+for n in 1 2 3; do
+  gh run download "$run" --name "arm64-machine-$n" --dir "ab/runs/$run-$n"
+  mkdir -p "site/data/raw/${date}_arm64-$n"
+  cp "ab/runs/$run-$n"/publish/*.json "site/data/raw/${date}_arm64-$n/"
+done
+
+# 2. The data of the results page. This also prints the tables for docs/results-log.md
+tools/results_page.py site/data/raw/${date}_arm64-* --out site/data/arm64.json
+```
+
+3. Open `site/index.html` in a browser. All numbers on the page come from the data, but the sentences around them do not. Read
+   them once and check that they are still true.
+4. Add an entry to the [results log](results-log.md).
+
+**v0.5.0-alpha on ARM64** needs help, because its `score_baselibs` links an x86-64 `libacl` on every machine. The later
+releases do not have this problem. The workflow takes care of it. On an ARM64 machine of your own, install `libacl1-dev` and
+let Bazel use that one instead:
 
 ```bash
 echo "common --override_repository=score_baselibs++_repo_rules+acl-deb=$PWD/tools/system_acl" >> user.bazelrc
@@ -111,11 +137,12 @@ echo "common --override_repository=score_baselibs++_repo_rules+acl-deb=$PWD/tool
 `user.bazelrc` holds the Bazel settings of one machine and is not under version control. `build` gives the older
 releases a copy of it.
 
-## Publishing a comparison
+## Publishing a comparison from your own machine
 
 ```bash
 tools/ab.py compare ab/runs/<time> --publish site/data/raw/ab_<date>.json
 ```
 
 writes all results of the run into one file, without the host name and the path of the executable.
-`tools/ab.py compare site/data/raw/ab_<date>.json` prints the same tables from it, so anyone can check them.
+`tools/ab.py compare site/data/raw/ab_<date>.json` prints the same tables from it, so anyone can check them. The same works
+with the `releases.json` of the runs on GitHub.

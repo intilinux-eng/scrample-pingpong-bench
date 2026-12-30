@@ -17,11 +17,9 @@ There are three parts:
 
 ## Where things stand
 
-- The code builds against S-CORE 1.0.0 (`score_communication` 0.7.0, `score_baselibs` 0.3.0).
-- The numbers on the [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) are
-  older: they come from S-CORE v0.5.0-alpha (`score_communication` 0.1.1). A first comparison showed
-  v0.10.0 about 23 % faster in a single process. I haven't measured 1.0.0 yet;
-  [`tools/ab.py`](#comparing-s-core-releases) is ready for it.
+- The code builds against S-CORE 1.0.0 (`score_communication` 0.7.0, `score_baselibs` 0.3.0), on x86-64 and on ARM64.
+- S-CORE 1.0.0, 0.10.0 and 0.5.0-alpha are measured on ARM64, see [below](#results). The
+  [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) explains the numbers step by step.
 - What changed recently, and what I'm working on: [CHANGELOG.md](CHANGELOG.md).
 
 ## How it works
@@ -70,17 +68,42 @@ A second program, `ipc_baseline_bench`, runs the same ping-pong **without** mw::
 Unix domain socket and with a spinning reader. It shows how much of a round trip is the kernel waking up a
 thread, which no middleware can avoid. What is left is what mw::com adds.
 
-## Results so far
+## Results
 
-The first real run was on a laptop (Ryzen 9 7940HS, native Ubuntu), with the cores pinned but no
-real-time setup. For `BM_PingPong_NoFill` the round trip was 6.6 µs in one process and 13.5 µs in
-two, and it stayed flat from 64 B to 10 MiB. So the transfer really doesn't get slower with bigger
-messages. The [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) has the charts
-and explains each curve.
+Measured on 30 December 2026 on three of GitHub's ARM64 machines at the same time. The times are for a round trip, there
+and back. They are medians: half of the round trips were faster. Where the machines differ, the table has the fastest and
+the slowest one.
+
+|  | v0.5.0-alpha | v0.10.0 | v1.0.0 | change to v1.0.0 | without mw::com |
+|---|---|---|---|---|---|
+| one process, sleeping | 16.0 … 18.1 µs | 14.7 … 16.9 µs | 14.6 … 16.6 µs | -9 … -8 % | 12.4 … 13.6 µs |
+| two processes, sleeping | 18.8 … 26.3 µs | 17.7 … 24.2 µs | 17.6 … 23.3 µs | -11 … -6 % | 15.1 … 18.2 µs |
+| two processes, polling | 1.99 … 2.24 µs | 1.02 … 1.12 µs | 0.97 … 1.04 µs | -55 … -52 % | 0.30 … 0.33 µs |
+
+"Sleeping" means that a program does nothing until Linux wakes it up. "Polling" means that it looks for a new message all
+the time. The last column is the same exchange without mw::com, with nothing but what Linux offers.
+
+In plain words:
+
+- **A big message takes as long as a small one.** From 64 B to 10 MiB the time changes by about 2 % at most. mw::com does not
+  send the data, it only says where in the shared memory it is.
+- **Waking up takes longer than the message.** Two processes that sleep need about 20 times as long as two that poll. Most of
+  that is Linux, which has to wake up a program twice for every round trip. mw::com adds a few microseconds.
+- **The releases got faster, most of all with 0.10.0.** When polling, a round trip takes half as long as in 0.5.0-alpha. When
+  sleeping, it is 6 to 11 % shorter. The step from 0.10.0 to 1.0.0 is small: 4 to 10 % when polling, and 3 % at most when
+  sleeping.
+
+How far can you trust this? The *differences* between the releases are solid: they took turns on the same machine, twelve
+rounds long, and three machines agree. The *times in microseconds* are only a rough guide, because GitHub shares these machines
+between many users. They say nothing about the worst case.
+
+The [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) has the charts, the
+[results log](docs/results-log.md) the details of this and earlier runs, and
+[docs/06](docs/06-comparing-releases.md#on-githubs-arm64-machines) says how to repeat it with a few clicks.
 
 ## Getting started on Windows (WSL 2)
 
-The project only builds and runs on Linux x86-64, so on Windows I use WSL 2 with Ubuntu. The idea is
+The project only builds and runs on Linux (x86-64 or ARM64), so on Windows I use WSL 2 with Ubuntu. The idea is
 to work entirely on the Linux side: the code lives in your Linux home folder, and VS Code connects to
 it through WSL.
 
@@ -104,6 +127,8 @@ sudo curl -fsSL -o /usr/local/bin/bazel \
   https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
 sudo chmod +x /usr/local/bin/bazel
 ```
+
+On an ARM64 machine take `bazelisk-linux-arm64` instead.
 
 The `bazel` you just installed is actually Bazelisk. It reads `.bazelversion` and downloads the
 right Bazel (8.8.2) the first time you use it.
@@ -184,8 +209,9 @@ bazel run --config=host -c opt //src/benchmark:ipc_baseline_bench -- --benchmark
 
 WSL 2 is a virtual machine: Windows decides when its CPUs actually get to run. So the numbers you
 get there tell you that the benchmark works, not how fast `mw::com` is. That's fine for writing
-code and checking changes. For numbers you want to compare or publish, use a PC with native Linux,
-set up as described in [docs/04](docs/04-linux-realtime-tuning.md).
+code and checking changes. For numbers you want to compare or publish, use GitHub's ARM64 machines
+([docs/06](docs/06-comparing-releases.md#on-githubs-arm64-machines)) or a PC with native Linux, set up as described in
+[docs/04](docs/04-linux-realtime-tuning.md).
 
 ## On native Linux
 
@@ -292,13 +318,15 @@ src/benchmark/
   etc/mw_com_config_fanout.json   the same with room for 8 subscribers
   run_benchmark.sh          optimised build + pinned real-time run
 docs/                       my notes (see below)
-site/                       the results page, published on GitHub Pages, with the raw data
+site/                       the results page, published on GitHub Pages
+site/data/raw/              the raw data behind the published results
 tools/ab.py                 compares S-CORE releases, listed in tools/ab_versions.txt
-tools/summarise_results.py  turns Google Benchmark JSON into the page's data and Markdown tables
+tools/summarise_results.py  turns Google Benchmark JSON into Markdown tables, and makes copies to publish
+tools/results_page.py       makes the data of the results page from the raw data
 MODULE.bazel, .bazelrc      S-CORE dependencies and build flags
 CHANGELOG.md                what changed, and what's in progress
 .vscode/, .devcontainer/    VS Code tasks, debugger, IntelliSense, container
-.github/workflows/          CI build and smoke test, GitHub Pages deployment
+.github/workflows/          CI build and smoke test, measurements on ARM64, GitHub Pages deployment
 ```
 
 If you're new to C++ or IPC, `pingpong_bench.cpp` has comments marked "Learning note" and a
@@ -338,8 +366,10 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
   `run_benchmark.sh` takes care of it; [docs/02](docs/02-mw-com-api-cheatsheet.md) explains it.
 - If the Reflector crashes, the Master ends with a segmentation fault. That is Google Benchmark 1.9.5, which does not
   expect that all measurements of a test fail. The first error message is the one to look at.
-- After a crash of the Reflector the next run with two processes fails ("no pong received during the handshake"). The
-  one after that works again. All three S-CORE releases that I tried behave like this.
+- After a crash, the next run with more subscribers (`BENCH_LISTENERS`) fails once with "no pong received during the
+  handshake", and the one after that works. The subscribers start first and find what the crashed Master has left behind.
+  From then on they are fine, but the Reflector is never notified. I have seen this with all three S-CORE releases and
+  haven't looked for the cause in LoLa yet.
 - Some shared-memory files can stay in `/dev/shm` after a run. That's on purpose: LoLa only deletes a
   topic's shared memory when no reader is connected any more, so that a reader can carry on, or
   recover after a crash. After a two-process run it's Topic_A (`lola-*-0000000000006433-*`), after a

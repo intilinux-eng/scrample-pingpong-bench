@@ -287,4 +287,6 @@ signal handler posts the semaphore.
   all repetitions together.
 - **Cross-check against upstream.** The communication repository has its own
   `score/mw/com/performance_benchmarks`; comparing methods and results would validate both.
-- **Another machine**, first of all an ARM64 board. Wake-up costs and cache behaviour differ.
+- **An ARM64 board of my own.** The [published results](results-log.md) come from ARM64 machines that GitHub shares
+  between many users. They show the differences between the releases, but not the worst case of a machine that is set up
+  for real time.

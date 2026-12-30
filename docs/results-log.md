@@ -1,14 +1,94 @@
 # Results log
 
 Measured runs go here, newest first. A number without its context cannot be compared or trusted, so
-every entry records the machine and the setup, and links to the raw files. Do not log runs from CI, WSL 2,
-containers or VMs as performance results.
+every entry records the machine and the setup, and links to the raw files.
+
+Since December 2026 the published runs come from GitHub's ARM64 machines. Anyone can repeat them there, and three machines
+at once show whether a difference is real. They are shared virtual machines, though:
+
+- **Changes between releases count.** The releases take turns on the same machine.
+- **Times in microseconds are a rough guide.** Another machine gives other times.
+- **The slowest round trips mean nothing.** Any other user of the same computer can cause them.
+
+Smoke tests, WSL 2 and containers do not belong here.
+
+## 2026-12-30, three ARM64 machines: S-CORE 1.0.0, 0.10.0 and 0.5.0-alpha
+
+The [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) shows this run with charts and explains it.
+
+| | |
+|---|---|
+| Commit | `194090d` |
+| Machines | Three virtual machines of GitHub (`ubuntu-24.04-arm`), 4 CPUs each, no hyper-threads. Number 1: Arm Neoverse V3. Numbers 2 and 3: Arm Neoverse N2 |
+| Kernel | `7.0.0-1020-azure`, PREEMPT_RT: no, no isolated CPUs |
+| Compiler | GCC 13.3, `-c opt` |
+| Setup | CPUs 2 and 3. Sleeping: `SCHED_FIFO` 99, memory locked. Polling: normal scheduler |
+| Method | `tools/ab.py`: 12 rounds in changing order, 0.5 s for each payload size. Every value stands for at least 24 000 round trips |
+| Raw data | [machine 1](../site/data/raw/2026-12-30_arm64-1), [machine 2](../site/data/raw/2026-12-30_arm64-2), [machine 3](../site/data/raw/2026-12-30_arm64-3) |
+| Run | [compare releases, 52732396299](https://github.com/intilinux-eng/scrample-pingpong-bench/actions/runs/52732396299) |
+
+All machines together, from the fastest to the slowest one. Median round trip, mean over all payload sizes,
+`BM_PingPong_NoFill`:
+
+|  | v0.5.0-alpha | v0.10.0 | v1.0.0 | change to v1.0.0 | without mw::com |
+|---|---|---|---|---|---|
+| one process, sleeping | 16.0 … 18.1 µs | 14.7 … 16.9 µs | 14.6 … 16.6 µs | -9 … -8 % | 12.4 … 13.6 µs |
+| two processes, sleeping | 18.8 … 26.3 µs | 17.7 … 24.2 µs | 17.6 … 23.3 µs | -11 … -6 % | 15.1 … 18.2 µs |
+| two processes, polling | 1.99 … 2.24 µs | 1.02 … 1.12 µs | 0.97 … 1.04 µs | -55 … -52 % | 0.30 … 0.33 µs |
+
+Each machine on its own, with the change against v0.5.0-alpha and its 95 % confidence interval:
+
+**one process, sleeping**
+
+| Machine | v0.5.0-alpha | v0.10.0 | v1.0.0 |
+|---|---|---|---|
+| 1, Arm Neoverse V3 | 15.95 µs | 14.71 µs, -7.8 % (-8.7 … -6.8) | 14.59 µs, -8.5 % (-9.3 … -7.6) |
+| 2, Arm Neoverse N2 | 18.06 µs | 16.58 µs, -7.9 % (-8.6 … -7.2) | 16.38 µs, -9.1 % (-10.0 … -8.2) |
+| 3, Arm Neoverse N2 | 18.05 µs | 16.89 µs, -6.5 % (-7.2 … -5.9) | 16.64 µs, -7.8 % (-8.5 … -7.1) |
+
+**two processes, sleeping**
+
+| Machine | v0.5.0-alpha | v0.10.0 | v1.0.0 |
+|---|---|---|---|
+| 1, Arm Neoverse V3 | 18.79 µs | 17.66 µs, -6.0 % (-6.7 … -5.3) | 17.59 µs, -6.3 % (-7.0 … -5.7) |
+| 2, Arm Neoverse N2 | 22.78 µs | 22.46 µs, -3.5 % (-5.6 … -1.3) | 21.94 µs, -5.6 % (-8.4 … -2.7) |
+| 3, Arm Neoverse N2 | 26.26 µs | 24.24 µs, -8.2 % (-11.3 … -4.9) | 23.25 µs, -10.9 % (-12.7 … -9.0) |
+
+**two processes, polling**
+
+| Machine | v0.5.0-alpha | v0.10.0 | v1.0.0 |
+|---|---|---|---|
+| 1, Arm Neoverse V3 | 1.99 µs | 1.02 µs, -49.5 % (-50.2 … -48.7) | 0.97 µs, -51.6 % (-52.3 … -50.9) |
+| 2, Arm Neoverse N2 | 2.17 µs | 1.12 µs, -49.1 % (-50.9 … -47.2) | 1.01 µs, -54.1 % (-56.8 … -51.1) |
+| 3, Arm Neoverse N2 | 2.24 µs | 1.08 µs, -52.3 % (-53.6 … -51.1) | 1.04 µs, -54.6 % (-56.8 … -52.4) |
+
+### Observations
+
+- **Zero-copy holds on ARM64.** Between 64 B and 10 MiB the median of v1.0.0 changes by 2.1 % at most (two processes on
+  machine 2), and by less than 1 % in seven of the nine cases.
+- **About one microsecond saved, however the programs wait.** From v0.5.0-alpha to v1.0.0 a round trip got 0.8 to 1.7 µs
+  shorter in eight of nine cases. When polling, that is half of it. When sleeping, it is a small part, because the wake-up
+  takes so long. This fits the explanation in [05](05-lola-internals.md#receiving): the data path got faster, the wake-up
+  did not. The ninth case, two processes that sleep on machine 3, saved 3.0 µs. With every release this case is also slower
+  there than on machine 2, which has the same CPU. I have no explanation for either yet.
+- **Most of it came with v0.10.0.** Compared directly, v1.0.0 is 4.3 to 9.8 % faster than v0.10.0 when polling. In one process
+  that sleeps it is about 1 % faster on machines 2 and 3, and on machine 1 no difference was shown. In two processes that
+  sleep, only machine 3 shows a difference (−3.0 %, −5.7 … −0.1).
+- **What mw::com adds** to the same exchange without it: 2.2 to 3.0 µs in one process, 2.5 to 5.4 µs in two, 0.6 to 0.7 µs
+  when polling.
+- **A futex would be quicker than a socket.** LoLa wakes up other processes through a Unix domain socket. The same wake-up
+  through a futex takes 2.8 to 4.4 µs less for a round trip. That is more than all releases since v0.5.0-alpha have saved.
+- **Copying is what costs time.** If the Master writes all bytes and the Reflector copies them back, 10 MiB take 600 to 757 µs
+  instead of about 20.
+- **Two earlier runs, one machine each,** gave the same picture: −54 and −51 % when polling, −6 and −9 % in one process, −5 and
+  −6 % in two. Their raw data is not published.
+- **Next:** the same on a machine of my own with isolated cores, where the slowest round trips mean something too.
 
 ## 2026-11-11, Ryzen laptop, pinned cores, normal scheduler (learning run)
 
 Not a real-time result: no `SCHED_FIFO`, no isolated cores, memory not locked, desktop session
 running. The shapes of the curves are reliable; the tail values (p99.9, max) are not. The
-commented charts are on the [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/).
+commented charts are on a [page of their own](https://intilinux-eng.github.io/scrample-pingpong-bench/laptop.html).
 
 **Corrections, 2026-12-30.** The measurements are the same, but five things about them were wrong:
 
@@ -137,6 +217,11 @@ commented charts are on the [results page](https://intilinux-eng.github.io/scram
 
 ## How to add an entry
 
+**From GitHub's ARM64 machines.** [06](06-comparing-releases.md#on-githubs-arm64-machines) has the steps, from starting the
+workflow to the tables for this file.
+
+**From a machine of your own:**
+
 1. Prepare the machine as in [04 Linux real-time tuning](04-linux-realtime-tuning.md).
 2. Run the benchmark in both topologies, and the baseline next to it:
 
@@ -147,13 +232,13 @@ commented charts are on the [results page](https://intilinux-eng.github.io/scram
    done
    ```
 
-3. Let `tools/summarise_results.py` make the tables and publish the raw files (without host name and paths):
+3. Let `tools/summarise_results.py` make the tables. It also puts copies of the result files, without host name and paths, into
+   the folder `raw/` next to `--out`. Move those to `site/data/raw/<date>_<machine>/`:
 
    ```bash
-   tools/summarise_results.py \
-     --label "single process" benchmark_results/mwcom_single_….json benchmark_results/baseline_single_….json \
-     --label "two processes" benchmark_results/mwcom_split_….json benchmark_results/baseline_split_….json \
-     --machine "<CPU, RAM, distribution>" --out site/data/results.json
+   tools/summarise_results.py --out benchmark_results/summary.json \
+     --label "one process" benchmark_results/mwcom_single_….json benchmark_results/baseline_single_….json \
+     --label "two processes" benchmark_results/mwcom_split_….json benchmark_results/baseline_split_….json
    ```
 
 4. Copy the template and paste the tables. Kernel, governor, scheduler, isolated cores, versions and the load
@@ -172,7 +257,7 @@ tables.
 |---|---|
 | Machine | <laptop or board, CPU model, RAM, power supply, cooling> |
 | cyclictest max | <µs, 60 s run on the same cores> |
-| Raw data | [`site/data/raw/<file>.json`](../site/data/raw/<file>.json) |
+| Raw data | [`site/data/raw/<folder>`](../site/data/raw/<folder>) |
 
 <tables from tools/summarise_results.py>
 
