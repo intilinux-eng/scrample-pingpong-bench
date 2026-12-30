@@ -626,24 +626,28 @@ class Master final
     // Runs on an mw::com worker thread. The final timestamp is taken here, before the benchmark
     // thread is woken, so that the harness' own wake-up is not counted as IPC latency.
     //
-    // Two rules keep this correct, given that mw::com may run two invocations at once:
+    // Three rules keep this correct, given that mw::com may run two invocations at once:
     //  - handler_mutex_ serialises all access to the proxy event (it is not thread-safe);
     //  - the benchmark thread is woken only after GetNewSamples() has returned. Waking it from
-    //    inside the callback would let the next ping go out while this invocation is still reading.
+    //    inside the callback would let the next ping go out while this invocation is still reading;
+    //  - it is woken only after handler_mutex_ has been released. It may take over the CPU of this
+    //    thread at once, and the handler for the next pong would then wait for a lock whose owner is
+    //    not running. That wait of the harness for itself would be counted as latency.
     void OnPong() noexcept
     {
-        const std::lock_guard<std::mutex> handler_lock{handler_mutex_};
-        const auto received_at = Clock::now();
-
         std::optional<PongRecord> newest{};
-        (void)pong_proxy_->pong_.GetNewSamples(
-            [&newest, received_at](score::mw::com::SamplePtr<PingPongPayload> pong) noexcept {
-                if (!newest.has_value() || pong->sequence_id > newest->sequence_id)
-                {
-                    newest = PongRecord{pong->sequence_id, received_at, IsIntact(*pong)};
-                }
-            },
-            kMaxSamplesPerSubscription);
+        {
+            const std::lock_guard<std::mutex> handler_lock{handler_mutex_};
+            const auto received_at = Clock::now();
+            (void)pong_proxy_->pong_.GetNewSamples(
+                [&newest, received_at](score::mw::com::SamplePtr<PingPongPayload> pong) noexcept {
+                    if (!newest.has_value() || pong->sequence_id > newest->sequence_id)
+                    {
+                        newest = PongRecord{pong->sequence_id, received_at, IsIntact(*pong)};
+                    }
+                },
+                kMaxSamplesPerSubscription);
+        }
         if (!newest.has_value())
         {
             return;  // an earlier invocation already consumed the sample
@@ -654,7 +658,10 @@ class Master final
         // into a locked mutex and sleep again ("hurry up and wait").
         {
             const std::lock_guard<std::mutex> lock{pong_mutex_};
-            last_pong_ = *newest;
+            if (newest->sequence_id > last_pong_.sequence_id)
+            {
+                last_pong_ = *newest;
+            }
         }
         pong_received_.notify_one();
     }
@@ -680,7 +687,7 @@ class Master final
 
     std::uint64_t last_sequence_id_{0U};  // benchmark thread only
 
-    std::mutex handler_mutex_;  // serialises OnPong(), see there. Lock order: handler_mutex_, then pong_mutex_.
+    std::mutex handler_mutex_;  // guards pong_proxy_ against overlapping calls of OnPong()
     std::mutex pong_mutex_;
     std::condition_variable pong_received_;
     PongRecord last_pong_{};  // guarded by pong_mutex_
@@ -1005,8 +1012,9 @@ int main(int argc, char** argv)
     }
 
     // Learning note: SIGINT is Ctrl+C, SIGTERM is what `kill` and the run script send. Handling
-    // them lets the loops stop cleanly, so the destructors run and the shared-memory files in
-    // /dev/shm are removed instead of being left behind.
+    // them lets the loops stop cleanly, so the destructors run: handlers are unset, subscriptions
+    // end and the services are no longer offered. Some files can still stay in /dev/shm. That is
+    // LoLa's crash recovery at work, not a leak, see docs/05-lola-internals.md.
     std::signal(SIGINT, HandleSignal);
     std::signal(SIGTERM, HandleSignal);
 
@@ -1046,8 +1054,9 @@ int main(int argc, char** argv)
         {
             std::this_thread::sleep_for(100ms);
         }
-        std::cout << "Reflector stopped, failed echoes: " << reflector->FailedEchoes() << std::endl;
-        return EXIT_SUCCESS;
+        const auto failed_echoes = reflector->FailedEchoes();
+        std::cout << "Reflector stopped, failed echoes: " << failed_echoes << std::endl;
+        return (failed_echoes == 0U) ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
     if (!master->Handshake())
