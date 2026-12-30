@@ -36,7 +36,8 @@ All machines together, from the fastest to the slowest one. Median round trip, m
 | two processes, sleeping | 18.8 … 26.3 µs | 17.7 … 24.2 µs | 17.6 … 23.3 µs | -11 … -6 % | 15.1 … 18.2 µs |
 | two processes, polling | 1.99 … 2.24 µs | 1.02 … 1.12 µs | 0.97 … 1.04 µs | -55 … -52 % | 0.30 … 0.33 µs |
 
-Each machine on its own, with the change against v0.5.0-alpha and its 95 % confidence interval:
+Each machine on its own, with the change against v0.5.0-alpha and its 95 % confidence interval. The times are medians over
+all rounds. The changes compare the releases round by round, so they do not follow exactly from the times.
 
 **one process, sleeping**
 

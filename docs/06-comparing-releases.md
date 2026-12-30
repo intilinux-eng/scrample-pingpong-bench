@@ -105,11 +105,11 @@ round trips mean nothing.
 **Start it.** Open *Actions*, *compare releases*, *Run workflow*. Or give a pull request the label `compare releases`. To repeat
 it there, take the label off and put it on again. The tables are in the summary of the run.
 
-**Publish it.** `gh` is the command-line tool of GitHub. The number of the run is in the address of its page.
+**Publish it.** `gh` is the command-line tool of GitHub.
 
 ```bash
-run=52732396299
-date=2026-12-30
+run=…              # the number in the address of the run's page
+date=$(date +%F)
 
 # 1. The raw files, a folder for each machine
 for n in 1 2 3; do
