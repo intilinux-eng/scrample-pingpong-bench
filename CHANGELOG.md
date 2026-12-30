@@ -8,15 +8,14 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 
 - **Measuring S-CORE v1.0.0.** The first A/B pass compared v0.10.0 with v0.5.0-alpha (see
   [2026-11-14](#2026-11-14)). The next pass should add v1.0.0, alternated with the older binaries on
-  the same machine. Its results will go into the [results log](docs/results-log.md) and the
+  the same machine; `tools/ab.py` does that now. Its results will go into the
+  [results log](docs/results-log.md) and the
   [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/), which still shows the run
   made at `score_communication` 0.1.1.
-- **Finding where the speed-up comes from.** In one process the notification path reads the same in
-  both versions (it moved from `NotifyEventHandler` to `MessagePassingServiceInstance`, same
-  algorithm), so the next step there is a `perf` profile of both binaries rather than more reading.
-  Across processes the channel itself changed, from POSIX message queues (0.1.1) to Unix domain
-  sockets (0.6.0), see [docs/05](docs/05-lola-internals.md#notifications-take-a-side-channel). That is
-  a candidate for the smaller two-process gain.
+- **Confirming where the speed-up comes from.** A comparison and a `perf` profile in a virtual machine
+  point to the data path: since 0.6.0 LoLa reaches shared memory through "local views" instead of offset
+  pointers ([docs/05](docs/05-lola-internals.md#receiving)). The notification has not changed. To be
+  repeated on the laptop, with `tools/ab.py run --config split-polling`.
 - **Upstream.** [eclipse-score/scrample](https://github.com/eclipse-score/scrample) still pins
   v0.5.0-alpha. Its update PRs stall (the repository has no CODEOWNERS and no owning team in the
   S-CORE project plan). The plan is to ask on the S-CORE channels whether scrample is still
@@ -26,13 +25,57 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 
 ### Added
 
+- `ipc_baseline_bench`: the same ping-pong without mw::com, over a futex, over a Unix domain socket with
+  the system calls that LoLa makes, and with a spinning reader. It shows how much of a round trip is
+  the kernel.
+- Each direction is measured on its own. The Reflector puts its timestamps into the pong. New counters:
+  `ping_*`, `pong_*`, `turnaround_*`, and `send_call_*` for how long `Send()` keeps the sender busy.
+- `--reception=polling`: both sides spin on `GetNewSamples()` instead of registering a receive handler.
+- More subscribers: `--listeners=N` in the Reflector's process, `--role=listener` in processes of their own,
+  with `etc/mw_com_config_fanout.json`.
+- Every result says on which CPUs the threads ran (`cpus 2 > 3 > 2`) and how many messages went from one CPU
+  to another.
+- The result file describes the machine: kernel, scheduler, isolated CPUs, governor, clock source,
+  compiler, locked memory, S-CORE versions, commit.
+- `tools/ab.py` builds several S-CORE releases with the same benchmark, waits until the machine is idle, measures
+  them in alternated rounds and prints the differences with confidence intervals.
+  [docs/06](docs/06-comparing-releases.md) explains it.
+- `tools/summarise_results.py` publishes the raw files next to the results, without the host name and the path
+  of the executable.
+- `run_benchmark.sh`: `BENCH_TOOL`, `BENCH_RECEPTION`, `BENCH_LISTENERS`, `BENCH_SCHED` and others, see the README.
+- Tests for the statistics and the tools, and a smoke test of every mode in CI.
 - [docs/05](docs/05-lola-internals.md): how LoLa moves a sample (slots, the 64-bit status word,
   notifications, discovery, mixed criticality, crash recovery), checked against communication 0.7.0.
 
+### Fixed
+
+- The published maxima were the median of the five repetitions' maxima. The maximum is now the largest of all
+  repetitions.
+- Percentiles without enough samples are no longer reported. The p99.9 of the full echo at 10 MiB was the
+  maximum of about 640 samples.
+- The published data file gave 5 iterations for every two-process value. That was the number of repetitions.
+- "One-way" values were half the round trip. The benchmark now reports the round trip and both directions,
+  and the published values were converted back to round trips.
+- The docs and the results page said that LoLa 0.1.1 notifies other processes through POSIX message queues. It
+  uses Unix domain sockets, like the later versions.
+- In one process the Master's receive handler could wait for its own lock, in a test for more than a
+  millisecond. That wait counted as latency and could become the maximum. The handler now releases the lock
+  before it wakes the benchmark thread ([docs/03](docs/03-benchmark-design.md), section 11).
+- The Reflector's main thread no longer wakes up ten times per second on the measured CPU.
+- In two processes the Reflector exits with an error if it failed to answer a ping, and `run_benchmark.sh`
+  checks it. Until now only the one-process mode did.
+- A run without sudo after one with sudo failed, because mw::com cannot replace root's files in `/dev/shm`.
+  `run_benchmark.sh` removes them.
+
 ### Changed
 
-- The results log now says that the cross-process notification in the 2026-11-11 run went over POSIX
-  message queues (communication 0.1.1), and that 0.6.0 replaced them with Unix domain sockets.
+- `run_benchmark.sh` no longer runs the benchmark as root. It asks for sudo once, to raise its own limits for
+  real-time priority and locked memory. It also warns when the machine is still busy, for example after a build.
+- The clock stops when the application holds the sample, one `GetNewSamples()` call later than before.
+  Round trips are about 2 % longer than with the old benchmark, so do not compare new numbers with old ones at
+  that precision.
+- The counters `oneway_*` and `jitter_*` are gone, see `rtt_*` in the README. `summarise_results.py` still reads
+  old result files. Its command line has changed: the files of a run now follow its `--label`.
 - The README explains that the files left in `/dev/shm` come from LoLa's crash recovery: shared memory
   is only deleted when no reader is connected.
 - **S-CORE platform release v1.0.0** instead of v0.10.0: `score_communication` 0.6.0 → 0.7.0,

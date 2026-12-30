@@ -8,23 +8,27 @@ works through shared memory, so in theory a 10 MiB message costs the same as a 6
 data is never copied, only a reference to it is handed over. I wanted to check whether that holds,
 and to learn how the middleware works along the way.
 
-There are two parts:
+There are three parts:
 
-- the benchmark, in `src/benchmark/` (C++, built with Bazel and Google Benchmark);
-- my notes, in `docs/`: zero-copy IPC, the `mw::com` API, and Linux real-time tuning.
+- the benchmark, in `src/benchmark/` (C++, built with Bazel and Google Benchmark), and next to it a second
+  one that runs the same exchange without the middleware;
+- tools, in `tools/`: compare S-CORE releases with confidence intervals, turn results into tables;
+- my notes, in `docs/`: zero-copy IPC, the `mw::com` API, benchmark design and Linux real-time tuning.
 
 ## Where things stand
 
 - The code builds against S-CORE 1.0.0 (`score_communication` 0.7.0, `score_baselibs` 0.3.0).
 - The numbers on the [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) are
   older: they come from S-CORE v0.5.0-alpha (`score_communication` 0.1.1). A first comparison showed
-  v0.10.0 about 23 % faster in a single process. I haven't measured 1.0.0 yet.
+  v0.10.0 about 23 % faster in a single process. I haven't measured 1.0.0 yet;
+  [`tools/ab.py`](#comparing-s-core-releases) is ready for it.
 - What changed recently, and what I'm working on: [CHANGELOG.md](CHANGELOG.md).
 
 ## How it works
 
 The Master sends a "ping", the Reflector answers with a "pong", and the Master measures how long
-the round trip took. Half of that is the one-way latency.
+the round trip took. Both sides note the time when they send and when they receive, so each direction
+is measured on its own as well.
 
 ```mermaid
 sequenceDiagram
@@ -33,10 +37,12 @@ sequenceDiagram
     M->>M: Allocate() slot in shared memory, write payload
     Note over M: t0 = steady_clock::now()
     M->>R: Send(ping) on Topic_A
+    Note over R: t1, the Reflector holds the ping
     R->>R: Allocate() slot, copy header (or whole payload)
+    Note over R: t2
     R->>M: Send(pong) on Topic_B
-    Note over M: t1 = steady_clock::now() in the receive handler
-    M->>M: RTT = t1 - t0, one-way latency = RTT / 2
+    Note over M: t3, the Master holds the pong
+    M->>M: ping = t1 - t0, pong = t3 - t2, RTT = t3 - t0
 ```
 
 Each test runs with payloads of 64 B, 512 B, 4 KiB, 32 KiB, 256 KiB, 2 MiB and 10 MiB. There are
@@ -52,7 +58,17 @@ The first test measures the middleware alone. The other two show what happens ar
 program: writing a big payload pushes other data out of the CPU cache, and copying costs time for
 every byte. [docs/03](docs/03-benchmark-design.md) explains why one test wasn't enough.
 
-Master and Reflector can run in one process or in two. Two processes is the real IPC case.
+There are three more choices:
+
+- **One process or two** (`--role`). Two processes is the real IPC case.
+- **Sleep or spin** (`--reception`). With `handler`, a side sleeps until mw::com notifies it. With `polling`
+  it calls `GetNewSamples()` in a loop: much faster, but it keeps a CPU busy all the time.
+- **More subscribers** (`--listeners`, `--role=listener`) that receive every ping and answer nothing, to see
+  what fan-out costs.
+
+A second program, `ipc_baseline_bench`, runs the same ping-pong **without** mw::com: with a futex, with a
+Unix domain socket and with a spinning reader. It shows how much of a round trip is the kernel waking up a
+thread, which no middleware can avoid. What is left is what mw::com adds.
 
 ## Results so far
 
@@ -158,6 +174,12 @@ bazel-bin/src/benchmark/score_pingpong_bench --role=master \
 
 When the Master is done, stop the Reflector with Ctrl+C.
 
+The program without mw::com needs no configuration:
+
+```bash
+bazel run --config=host -c opt //src/benchmark:ipc_baseline_bench -- --benchmark_min_time=0.1s
+```
+
 ### What WSL 2 is good for (and what not)
 
 WSL 2 is a virtual machine: Windows decides when its CPUs actually get to run. So the numbers you
@@ -173,28 +195,48 @@ ld 2.47 crashes on the way Bazel groups libraries when linking; `--config=host` 
 For real measurements there is a script:
 
 ```bash
-src/benchmark/run_benchmark.sh                    # one process
-BENCH_MODE=split src/benchmark/run_benchmark.sh   # two processes
+src/benchmark/run_benchmark.sh                                  # one process
+BENCH_MODE=split src/benchmark/run_benchmark.sh                 # two processes
+BENCH_MODE=split BENCH_RECEPTION=polling src/benchmark/run_benchmark.sh
+BENCH_MODE=split BENCH_LISTENERS=3 src/benchmark/run_benchmark.sh
+BENCH_MODE=split BENCH_TOOL=baseline src/benchmark/run_benchmark.sh   # without mw::com
 ```
 
-It builds with `-c opt` and then starts the benchmark with `sudo taskset -c 2,3 chrt -f 99`: pinned
-to cores 2 and 3, with real-time priority. It asks for your sudo password, but the build itself never
-runs as root. It also warns you if the cores aren't isolated or the CPU governor isn't
-`performance`.
+It builds with `-c opt` and then starts the benchmark with `taskset -c 2,3 chrt -f 99`: pinned to cores 2
+and 3, with real-time priority. For that it asks for your sudo password once, to raise its own limits. Neither
+the build nor the benchmark runs as root. It also warns you if the cores aren't isolated, the CPU governor
+isn't `performance`, the machine is still busy, or the threads would end up on the same core.
 
 You can change its settings with environment variables:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `BENCH_CORES` | `2,3` | core for the Master, core for the Reflector |
-| `BENCH_RT_PRIO` | `99` | `SCHED_FIFO` priority |
+| `BENCH_TOOL` | `mwcom` | `mwcom` = through mw::com, `baseline` = the same without it |
 | `BENCH_MODE` | `single` | `single` = one process, `split` = two processes |
+| `BENCH_RECEPTION` | `handler` | `handler` = sleep until notified, `polling` = spin |
+| `BENCH_LISTENERS` | `0` | more subscribers: up to 4 in one process, up to 7 (a process each) with `split` |
+| `BENCH_CORES` | `2,3` | core for the Master, core for the Reflector |
+| `BENCH_SCHED` | `fifo` | `fifo` = `SCHED_FIFO` and locked memory, needs sudo. `other` = the normal scheduler. Polling uses `other` |
+| `BENCH_RT_PRIO` | `99` | `SCHED_FIFO` priority |
 | `BENCH_FORMAT` | `json` | `json` or `csv` |
-| `BENCH_OUT` | `benchmark_results/pingpong_<timestamp>.<format>` | where the results go |
+| `BENCH_OUT` | `benchmark_results/<tool>_<mode>_<reception>_<time>.<format>` | where the results go |
 | `BENCH_REPS` | `5` | how many times each test is repeated |
+
+The script itself lists a few more at the top.
 
 Anything else you put on the command line goes straight to Google Benchmark, for example
 `src/benchmark/run_benchmark.sh --benchmark_filter='BM_PingPong/'`.
+
+### Comparing S-CORE releases
+
+```bash
+tools/ab.py build                     # compile every release listed in tools/ab_versions.txt
+tools/ab.py run                       # measure them in turns, about a quarter of an hour
+tools/ab.py compare ab/runs/<time>    # what changed, with confidence intervals
+```
+
+Every release is built with its own S-CORE versions but with today's benchmark code.
+[docs/06](docs/06-comparing-releases.md) explains the method and how to read the tables.
 
 ## Dev container
 
@@ -205,7 +247,10 @@ building and testing, not for measuring.
 
 ## Reading the output
 
-Each line is one test at one payload size. `Time` is the average round trip. At the end of each test,
+Each line is one test at one payload size. `Time` is the average round trip. The label at the end of the
+line says where the threads ran: `cpus 2 > 3 > 2` means that the Master sent from CPU 2, the Reflector
+answered on CPU 3, and the pong arrived on CPU 2. If all three are the same, no message went from core to core
+([docs/04](docs/04-linux-realtime-tuning.md#isolated-cores-and-threads-of-one-process)). At the end of each test,
 Google Benchmark adds two more lines: `_BigO` is the curve it fitted across the sizes, and `_RMS`
 says how well that curve fits (lower is better). For `BM_PingPong_NoFill` you want to see `(1)`,
 meaning constant time, with a small RMS. If the RMS is high, ignore the fit and look at the times.
@@ -214,13 +259,20 @@ The extra columns:
 
 | Counter | Meaning |
 |---|---|
-| `oneway_min_ns` … `oneway_max_ns` | one-way latency (round trip / 2): min, mean, p50, p99, p99.9, max |
-| `jitter_stddev_ns` | standard deviation of the one-way latency |
-| `jitter_peak_to_peak_ns` | max minus min of the one-way latency |
+| `rtt_min_ns` … `rtt_max_ns` | round trip: min, mean, p50, p99, p99.9 (`p999`), max |
+| `rtt_stddev_ns` | jitter: standard deviation of the round trip |
+| `ping_…`, `pong_…` | each direction on its own: p50, p99, p99.9, max |
+| `turnaround_…` | the Reflector's work between receiving the ping and sending the pong |
+| `send_call_…` | how long `Send()` kept the Master busy |
+| `samples` | round trips behind this line |
+| `ping_cross_cpu_pct`, `pong_cross_cpu_pct` | how many messages went to another CPU, in percent |
 | `items_per_second` | round trips per second, from the measured round-trip times |
 | `bytes_per_second` | payload bytes per second carried by the pings |
 | `wall_round_trips_per_sec` | round trips per second by the wall clock, including writing the payload |
 | `payload_bytes` | payload size of this line |
+
+A percentile is missing if fewer than ten samples lie beyond it: a p99.9 needs 10 000 samples. Use a longer
+`--benchmark_min_time` if you want one for the large payloads.
 
 Only one message is on its way at any time. So "per second" here just means 1 / round trip, not the
 most `mw::com` could push through if you kept sending.
@@ -230,11 +282,18 @@ most `mw::com` could push through if you kept sending.
 ```text
 src/benchmark/
   pingpong_bench.cpp        the benchmark: payload, services, Master, Reflector, tests, main()
-  BUILD.bazel               the score_pingpong_bench target
+  ipc_baseline_bench.cpp    the same exchange without mw::com: futex, Unix socket, spinning
+  round_trip_report.h       the four timestamps of a round trip and the counters made from them
+  latency_stats.h           percentiles, and when there are too few samples for one (with a test)
+  linux_environment.h       memory locking, pinning, description of the machine
+  command_line.h            flags that both programs have
+  BUILD.bazel               the Bazel targets
   etc/mw_com_config.json    mw::com configuration: Topic_A and Topic_B in shared memory
+  etc/mw_com_config_fanout.json   the same with room for 8 subscribers
   run_benchmark.sh          optimised build + pinned real-time run
 docs/                       my notes (see below)
-site/                       the results page, published on GitHub Pages
+site/                       the results page, published on GitHub Pages, with the raw data
+tools/ab.py                 compares S-CORE releases, listed in tools/ab_versions.txt
 tools/summarise_results.py  turns Google Benchmark JSON into the page's data and Markdown tables
 MODULE.bazel, .bazelrc      S-CORE dependencies and build flags
 CHANGELOG.md                what changed, and what's in progress
@@ -254,6 +313,7 @@ suggested reading order at the top.
 | [03 Benchmark design](docs/03-benchmark-design.md) | every measurement decision, and the mistake it avoids |
 | [04 Linux real-time tuning](docs/04-linux-realtime-tuning.md) | core isolation, `SCHED_FIFO`, memory locking, and how to check each one |
 | [05 LoLa internals](docs/05-lola-internals.md) | how S-CORE's shared-memory binding moves a sample without copying it, and what is special about it |
+| [06 Comparing releases](docs/06-comparing-releases.md) | how to tell a real difference between two versions from noise |
 | [Results log](docs/results-log.md) | measured runs, with what you need to know to trust them |
 
 To add a note, create `docs/NN-topic.md` and add a line here. I only keep notes on things that took
@@ -271,13 +331,19 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 
 ## Known issues
 
-- The benchmark needs about 100 MiB in `/dev/shm` (5 slots × 10 MiB × 2 topics).
+- The benchmark needs about 100 MiB in `/dev/shm` (5 slots × 10 MiB × 2 topics), and 150 MiB with more
+  subscribers.
+- Starting `--role=listener` by hand needs a manifest with its own `"applicationID"` for each process.
+  Otherwise mw::com takes it for a restart of the Reflector, and the Reflector aborts.
+  `run_benchmark.sh` takes care of it; [docs/02](docs/02-mw-com-api-cheatsheet.md) explains it.
 - Some shared-memory files can stay in `/dev/shm` after a run. That's on purpose: LoLa only deletes a
   topic's shared memory when no reader is connected any more, so that a reader can carry on, or
   recover after a crash. After a two-process run it's Topic_A (`lola-*-0000000000006433-*`), after a
   one-process run Topic_B (`lola-*-0000000000006434-*`). The next run replaces them by itself. If no
   benchmark is running, you can also delete them with `rm /dev/shm/lola-*-000000000000643[34]-*`.
-  [docs/05](docs/05-lola-internals.md#built-to-survive-crashes) explains why.
+  [docs/05](docs/05-lola-internals.md#built-to-survive-crashes) explains why. They do get in the way if they
+  belong to another user, for example to root after a run with `sudo` ("Unable to offer ..."), because only
+  the owner can replace them. `run_benchmark.sh` removes them in that case.
 - At start-up you'll see `mw::log initialization error: ... No logging configuration files could be
   found`. The benchmark has no logging configuration, so `mw::log` just prints to the console. You
   can ignore it.
