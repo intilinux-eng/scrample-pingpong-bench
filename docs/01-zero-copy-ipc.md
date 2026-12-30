@@ -33,11 +33,9 @@ and pays nothing for bytes it never looks at.
 ## How score::mw::com does it
 
 `score::mw::com` is the communication middleware of Eclipse S-CORE. Its API follows AUTOSAR Adaptive
-`ara::com` (skeletons, proxies, events). Its shared-memory binding is known as LoLa. This is my
-understanding of that binding, written at `score_communication` 0.1.1; the calls it relies on are
-the same at 0.7.0 (see [02](02-mw-com-api-cheatsheet.md#what-changed-since-011)). The design
-documents in the [communication repository](https://github.com/eclipse-score/communication) are the
-authority.
+`ara::com` (skeletons, proxies, events). Its shared-memory binding is known as LoLa. This is how it moves
+a sample, in short. [05 LoLa internals](05-lola-internals.md) has the details, checked against
+`score_communication` 0.7.0: the slot status words, the notification channel, and what LoLa adds for safety.
 
 - **Slots.** For every event of a service instance the provider creates a fixed number of sample
   slots in a shared-memory segment (`numberOfSampleSlots` in the manifest). Each slot holds one
@@ -50,9 +48,6 @@ authority.
 - **Notification.** A subscriber either polls with `GetNewSamples()` or registers a receive handler.
   The handler is triggered through a separate message-passing channel, so the latency of the handler
   path includes that notification.
-
-[05 LoLa internals](05-lola-internals.md) goes into the details: the slot status words, the
-notification channel, and what LoLa adds for safety.
 
 ## Consequences for the data type
 
@@ -72,4 +67,4 @@ The data type lives in shared memory and is read by another process, so:
 is flat. `BM_PingPong` does the same right after writing the payload, which exposes the cache cost
 from the table above. `BM_PingPong_FullEcho` adds the producer's fill and a full copy on the other
 side to the timed region, which shows the linear cost the first benchmark deliberately leaves out.
-See [03 Benchmark design](03-benchmark-design.md), section 12 for what the three curves looked like.
+[03 Benchmark design](03-benchmark-design.md), section 12, has the measured times of all three.

@@ -1,0 +1,22 @@
+# Notices for scrample-pingpong-bench
+
+This is a personal project about Eclipse S-CORE (https://github.com/eclipse-score). It is not part of S-CORE, and the
+results published here are not official results of that project.
+
+* Project home: https://github.com/intilinux-eng/scrample-pingpong-bench
+
+## Declared project licenses
+
+This program and the accompanying materials are made available under the terms of the Apache License Version 2.0, which is
+available at https://www.apache.org/licenses/LICENSE-2.0.
+
+SPDX-License-Identifier: Apache-2.0
+
+## Third-party content
+
+The benchmark follows the structure of the S-CORE sample application scrample (https://github.com/eclipse-score/scrample,
+Apache-2.0). The build downloads:
+
+* Eclipse S-CORE communication and baselibs (Apache-2.0)
+* Google Benchmark (Apache-2.0)
+* what these projects depend on

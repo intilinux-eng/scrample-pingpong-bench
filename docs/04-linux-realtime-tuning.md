@@ -2,10 +2,21 @@
 
 A latency benchmark measures the whole machine. Without preparation, the tail of the distribution
 shows the scheduler, interrupts and frequency scaling, not the code under test. This is the
-checklist `run_benchmark.sh` assumes, with a way to verify each item.
+complete checklist, with a way to verify each item.
 
-None of it applies to WSL 2, containers on a shared host, or VMs: there the hypervisor schedules the
-"cores". Use those for functional runs only.
+## What the published runs use
+
+The [published results](results-log.md) come from GitHub's ARM64 machines. These are virtual machines, so only the
+second half of the checklist is possible there:
+
+- **Yes:** pinning, `SCHED_FIFO`, locked memory (items 6 to 8). `run_benchmark.sh` does all three by itself. Only polling
+  runs under the normal scheduler, [below](#polling-and-sched_fifo) is why.
+- **No:** isolated cores, no timer tick, no interrupts, a fixed frequency (items 1 to 5). They need control over the boot
+  and over the physical computer, which other users share.
+
+That is enough for the typical round trip and for comparing releases, because the releases take turns on the same machine.
+It is not enough for the slowest round trips: they show what else the computer had to do. Whoever needs a worst case has
+to go through the whole list on hardware of their own.
 
 ## Checklist
 
@@ -60,8 +71,8 @@ taskset -c 2,3 chrt -f 99 ./score_pingpong_bench ...
 - `chrt -f 99` selects `SCHED_FIFO` at the highest priority. Threads inherit the policy, including the
   middleware's own threads.
 
-In split mode the script pins the Master and the Reflector to one core each. In single-process mode
-both cores are given to the process and the scheduler places the threads. Where they really ran is in the
+With two processes the script pins the Master and the Reflector to one core each. With one process it gives
+both cores to that process, and the scheduler places the threads. Where they really ran is in the
 results: `cpus 2 > 3 > 2` means sender, Reflector, receiver.
 
 ### Isolated cores and threads of one process
@@ -76,25 +87,24 @@ effect on a program with several threads:
 | `SCHED_FIFO` | isolated | a thread that wakes up while its core is busy moves to the other one | `cpus 2,3 > 2,3 > 2,3` |
 
 In the second case the benchmark no longer sends anything from core to core. With polling it is a disaster,
-because two spinning threads share one core: 7 ms per round trip instead of 14 µs.
+because two threads that never sleep share one core: a round trip takes milliseconds instead of microseconds.
 
-The test was the benchmark itself in an emulated machine with four CPUs, kernel 6.8 and `isolcpus=2,3`. The
-kernel source agrees: isolated CPUs have no scheduling domain, and `select_task_rq_fair()` looks for a better
-CPU only inside the domains of the current one, while the real-time scheduler (`find_lowest_rq()`) does not
-need them.
+The test was the benchmark itself in an emulated machine with four CPUs, kernel 6.8 and `isolcpus=2,3`, because GitHub's
+machines have no isolated cores. The kernel source agrees: isolated CPUs have no scheduling domain, and
+`select_task_rq_fair()` looks for a better CPU only inside the domains of the current one, while the real-time scheduler
+(`find_lowest_rq()`) does not need them.
 
 So on isolated cores:
 
-- one process with receive handlers: use `SCHED_FIFO` (the default of `run_benchmark.sh`, which warns
+- one process that sleeps between messages: use `SCHED_FIFO` (the default of `run_benchmark.sh`, which warns
   about the other case);
-- one process with polling: pin each thread (`--cores`, the script does it);
+- one process that polls: pin each thread (`--cores`, the script does it);
 - two processes with one core each: nothing to do.
 
 ### Polling and SCHED_FIFO
 
 A FIFO task that never blocks starves everything else on its core, including kernel threads that have work
-to do there. With receive handlers the benchmark blocks between messages, so it is safe. A polling one is
-not, and the kernel defends itself:
+to do there. A benchmark that sleeps between messages is safe. One that polls is not, and the kernel defends itself:
 
 - Up to Linux 6.11 real-time tasks are throttled to 95 % of each second
   (`/proc/sys/kernel/sched_rt_runtime_us` = 950000). A task that spins is paused for 50 ms per second.

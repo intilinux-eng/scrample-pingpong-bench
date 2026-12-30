@@ -1,7 +1,7 @@
 # 03 Benchmark design: decisions and the mistakes they avoid
 
-Each section is one decision in `src/benchmark/`, the reason for it, and what the numbers would have
-meant without it.
+Each section is one decision in `src/benchmark/`, the reason for it, and what the numbers would mean without it. Times
+come from the [published run](results-log.md) of 2026-12-30.
 
 ## 1. One slot type sized for the largest payload
 
@@ -12,9 +12,9 @@ The alternative is one type per size, which needs one event (and one manifest en
 measures the same thing, because the transport passes a slot reference in either case, and costs
 seven times the configuration.
 
-## 2. Three benchmarks, because "echo the same data" is not O(1)
+## 2. Three tests, because "echo the same data" is not O(1)
 
-The original plan was a single ping-pong where the Reflector sends the same data back. A received
+The obvious plan is a single ping-pong where the Reflector sends the same data back. But a received
 sample cannot be re-published on another event, so sending it back means copying N bytes. That copy
 would make the round trip linear in N and say nothing about the middleware.
 
@@ -25,7 +25,7 @@ would make the round trip linear in N and say nothing about the middleware.
   all N bytes.
 
 The first is the measurement of the transport. The other two are controls that show what it leaves
-out. The no-fill variant was added after the first results; section 12 has the reason.
+out. Section 12 shows why even writing the payload *before* the clock starts makes a difference.
 
 ## 3. Where the timestamps are taken
 
@@ -41,11 +41,8 @@ Four per round trip, all read from the same clock:
 A message has arrived when the application holds the sample and could read it. That includes the
 notification, the thread wake-up and one `GetNewSamples()` call: all of it is real latency for an
 application. In one process it can also include a short wait for the previous handler call (section 11).
-
-Until December 2026 the clock stopped a little earlier, when the Master's receive handler started. With
-polling there is no handler, so that point does not exist there. Moving it made round trips about 2 %
-longer in a comparison of the two versions of the benchmark in a virtual machine. Numbers from before
-and after the change should not be compared at that precision.
+The start of the receive handler would be an earlier point to stop the clock, but with polling there is no handler,
+and the two modes could not be compared.
 
 ## 4. `steady_clock`, not `high_resolution_clock`
 
@@ -61,22 +58,22 @@ sample never allocates.
 
 ## 6. Each leg is measured, not RTT / 2
 
-The first version reported half the round trip as the one-way latency, percentiles included. That is
+It is tempting to report half the round trip as the one-way latency, percentiles included. That is
 wrong twice. The two directions need not cost the same: in `BM_PingPong_FullEcho` they obviously do not,
 and in one process even the plain transfer is asymmetric (section 14). And half of the 99th percentile of
-a sum is not the 99th percentile of its parts. A round trip is slow when either leg is, so "99 % of the
-messages arrive within RTT-p99 / 2" was a claim that nothing supported.
+a sum is not the 99th percentile of its parts. A round trip is slow when either leg is, so nothing supports
+"99 % of the messages arrive within RTT-p99 / 2".
 
-Now the Reflector writes t1 and t2 into the pong. `steady_clock` is `CLOCK_MONOTONIC`, one clock for the
+So the Reflector writes t1 and t2 into the pong. `steady_clock` is `CLOCK_MONOTONIC`, one clock for the
 whole machine, so times taken in two processes can be subtracted:
 
 - ping = t1 − t0
 - turnaround = t2 − t1, the Reflector's own work: allocate, write the header, copy in the full echo
 - pong = t3 − t2
 
-This relies on both CPUs reading the same time. On x86 the kernel checks at boot that their counters agree
-and falls back to a slower clock if they do not; the result file records which one is in use
-(`clocksource`). The benchmark also checks every round trip: if a message seems to arrive before it was
+This relies on both CPUs reading the same time. On ARM64 all CPUs read one system counter. On x86 each has its own, and
+the kernel checks at boot that they agree and falls back to a slower clock if they do not. The result file records which
+clock is in use (`clocksource`). The benchmark also checks every round trip: if a message seems to arrive before it was
 sent, it stops with an error. That would happen between containers with separate time namespaces.
 
 ## 7. What "jitter" means here
@@ -86,13 +83,13 @@ more than either. On a machine without core isolation the maximum is dominated b
 not by the middleware.
 
 A percentile is reported only if at least ten samples lie beyond it: 1 000 samples for a p99, 10 000 for
-a p99.9. The full echo of 10 MiB takes a millisecond, so a repetition of half a second has about 600
-samples, and less than one lies beyond the p99.9. The value printed as p99.9 was the maximum under another
+a p99.9. The full echo of 10 MiB takes most of a millisecond, so half a second has less than a thousand
+samples, and not even one lies beyond the p99.9. A value printed as p99.9 would be the maximum under another
 name. To get a real one, measure longer: `--benchmark_min_time=15s`.
 
 When repetitions are combined, the median is right for everything except the extremes. The maximum of a
-run is the largest one of all repetitions. Publishing the median of five maxima, as the results page did at
-first, hides exactly the events that a real-time system has to survive.
+run is the largest one of all repetitions. The median of five maxima would hide exactly the events that a
+real-time system has to survive.
 
 ## 8. Throughput is closed-loop
 
@@ -115,15 +112,13 @@ it does not.
 
 ## 11. Handlers take a lock, and the wake-up comes last
 
-The first version did all its work in the receive handlers without a lock, on the assumption that
-a handler for one event never runs twice at once. The first CI run disproved it: about half of the
-benchmark runs ended with "timed out waiting for the pong", and the short ones (few iterations)
-passed. That pattern, failure in proportion to the number of round trips, points to a race.
-
-The cause is in the middleware's dispatch. `mw::com` hands notifications to a pool of two worker
+A receive handler can overlap with itself. `mw::com` hands notifications to a pool of two worker
 threads. In a ping-pong the reply to message k+1 can arrive while the handler for message k is still
 returning, so the second worker enters the same handler. Both then call `GetNewSamples()` on the
 same proxy event, which is not thread-safe, and a sample goes missing.
+
+The first version of this benchmark had no lock. About half of its runs ended with "timed out waiting for the
+pong", and the short ones passed. That pattern, failure in proportion to the number of round trips, points to a race.
 
 This happens only inside one process. A handler for a sample from another process runs on the single
 thread that reads mw::com's socket, so it cannot overlap with itself.
@@ -137,58 +132,45 @@ Two changes fixed it:
 The lesson for benchmarks in general: a harness that sends the next message the moment the previous
 one is acknowledged is the worst case for this kind of overlap, and finds it quickly.
 
-**The lock had a price of its own.** The Master's handler used to hold it until the end, so also while it
-woke the benchmark thread. That thread could take over the CPU at once, and the handler for the next pong
-then waited for a lock whose owner was not running. That is too rare to show in a p99.9, but some of these
-waits took more than a millisecond, enough for the benchmark to report itself as the worst case of the
-middleware. Now the handler releases the lock first. In a virtual machine, over 1.8 million round trips each,
-it waited 124 times before this change and never after it.
+**A lock has a price of its own.** If the Master's handler still held it while it wakes the benchmark thread, that
+thread could take over the CPU at once, and the handler for the next pong would wait for a lock whose owner is not
+running. That is rare, but such a wait can take more than a millisecond, enough for the benchmark to report itself as
+the worst case of the middleware. So the handler releases the lock first.
 
-The Reflector still waits in up to 3 of 10 000 round trips, for about 5 µs on average with the normal
-scheduler. It answers from inside the callback, and while one call is still on its way out of `Send()`, the
-next one must not start another. That wait is part of the ping leg. It stays, because every application that
-replies in its handler has it.
+The Reflector can still wait for its lock now and then. It answers from inside the callback, and while one call is still
+on its way out of `Send()`, the next one must not start another. That wait is part of the ping leg. It stays, because
+every application that replies in its handler has it.
 
 ## 12. Writing the payload slows down the transfer that follows
 
-`BM_PingPong` was meant to be the O(1) measurement: the fill happens before the start timestamp, so
-it should not count. The first complete run showed otherwise. The round trip was flat up to 256 KiB
-and then rose at 2 MiB and 10 MiB.
+In `BM_PingPong` the fill happens before the clock starts, so one would expect it not to count. It does. The
+middleware copies nothing there, but writing megabytes pushes its code and bookkeeping out of the CPU caches, and
+the timed transfer then runs cold. `BM_PingPong_NoFill` leaves the payload bytes untouched and shows the transfer on
+its own.
 
-The middleware copies nothing in that benchmark, so the suspect was the fill itself: writing
-megabytes pushes the middleware's code and bookkeeping out of the CPU caches, and the timed transfer
-then runs cold. `BM_PingPong_NoFill` tests that by leaving the payload bytes untouched.
-
-Mean round-trip time in µs from the CI smoke test (GitHub Actions run 42889833328, single process,
-2 shared vCPUs at 2.6 GHz, no core isolation, no real-time scheduling):
+Median round trip in µs, two processes that sleep, S-CORE v1.0.0, median of all machines:
 
 | Payload | `BM_PingPong_NoFill` | `BM_PingPong` | `BM_PingPong_FullEcho` |
 |---|---|---|---|
-| 64 B | 16.5 | 13.7 | 15.5 |
-| 512 B | 15.8 | 14.7 | 15.2 |
-| 4 KiB | 16.4 | 16.1 | 15.4 |
-| 32 KiB | 15.9 | 15.8 | 16.8 |
-| 256 KiB | 15.2 | 16.7 | 34.8 |
-| 2 MiB | 14.7 | 23.8 | 254 |
-| 10 MiB | 15.3 | 35.8 | 1156 |
-| Fitted complexity | O(1), RMS 4 % | O(log N), RMS 23 % | O(N), RMS 7 % |
+| 64 B | 22.7 | 23.1 | 23.6 |
+| 512 B | 22.8 | 23.0 | 23.6 |
+| 4 KiB | 22.9 | 23.0 | 23.5 |
+| 32 KiB | 23.0 | 22.9 | 25.3 |
+| 256 KiB | 23.2 | 24.7 | 45.3 |
+| 2 MiB | 23.0 | 26.0 | 135 |
+| 10 MiB | 22.9 | 29.0 | 633 |
 
-The two-process run had the same shape: 17.4 to 23.5 µs with a fitted O(1) for the no-fill variant,
-17.7 to 46.0 µs with the fill, and 20.8 to 1269 µs for the full echo.
+What this shows:
 
-What this supports, with the caveat that a shared CI runner gives a shape and not a measurement:
-
-- the transfer itself does not depend on the payload size across a range of 160,000 to 1;
-- producing a payload larger than the caches makes the next transfer two to three times slower,
-  which is a property of the machine, not of the middleware;
+- the transfer itself does not depend on the payload size, across a range of 160 000 to 1;
+- producing a big payload makes the next transfer slower, by a quarter at 10 MiB. That is a property of the machine, not of
+  the middleware. It starts at 256 KiB, although each core has an L2 cache of 1 MiB. That fits: `Allocate()` takes the oldest
+  of five slots, so the Master writes to 1.25 MiB of memory in turn;
 - copying dominates everything from a few hundred kilobytes on.
-
-A run on isolated cores should confirm the cache explanation: the rise in `BM_PingPong` ought to
-begin where the payload exceeds the L2 cache of that machine.
 
 ## 13. How much of it is the kernel
 
-A round trip of 13 µs says little about the middleware by itself. Putting a thread to sleep and waking it
+A round trip of 23 µs says little about the middleware by itself. Putting a thread to sleep and waking it
 up again costs several microseconds in the kernel, and every solution that lets the receiver sleep pays
 that. `ipc_baseline_bench` measures the exchange without mw::com, so that the rest is a subtraction:
 
@@ -217,12 +199,12 @@ So every round trip records on which CPU each side ran, and each row of the resu
 2` means sender, Reflector, receiver. `ping_cross_cpu_pct` and `pong_cross_cpu_pct` say how many messages
 really changed the CPU.
 
-It turned out to matter. In one process, in tests on two virtual machines, the ping nearly always changed
-the CPU under `SCHED_FIFO`, but the pong in about 1 % of the cases. Recording thread ids instead of CPUs
+It turned out to matter. In one process that sleeps, the ping changes the CPU in more than 99 % of the round trips, but the pong
+in less than 1 %, on every machine of the published run. Recording thread ids instead of CPUs
 showed why: the worker thread that sends the pong finishes its handler, looks into the queue, and finds the
 notification it has just put there, while the second worker is still waking up. So it serves itself. One
 process needs one thread wake-up per round trip, two processes need two. That alone could explain most of
-the gap between the two topologies, without any cost of the process boundary as such.
+the gap between one process and two, without any cost of the process boundary as such.
 
 On isolated cores it can get much worse. [04](04-linux-realtime-tuning.md#isolated-cores-and-threads-of-one-process)
 has the details.
@@ -235,10 +217,10 @@ handler. Three details decide whether that measures what it should:
 - **No handler may be registered anywhere.** `Send()` skips the notification only if no subscriber has one
   (since `score_communication` 0.6.0; 0.1.1 always runs the notification code). One forgotten handler and
   every message still pays for a system call.
-- **Each side needs a CPU to itself.** Two spinning threads on one CPU take turns in time slices of
-  milliseconds. With the normal scheduler on isolated cores that is what happens: 7 ms per round trip
-  instead of 14 µs in an emulated machine. In one process the program therefore pins its two threads
-  (`--cores`).
+- **Each side needs a CPU to itself.** Two polling threads on one CPU take turns in time slices of
+  milliseconds, so a round trip takes milliseconds too. With the normal scheduler on isolated cores that is what
+  happens ([04](04-linux-realtime-tuning.md#isolated-cores-and-threads-of-one-process)). In one process the program
+  therefore pins its two threads (`--cores`).
 - **Not under `SCHED_FIFO`.** A thread that never sleeps and cannot be preempted starves its CPU, see
   [04](04-linux-realtime-tuning.md#polling-and-sched_fifo). `run_benchmark.sh` uses the normal scheduler for
   polling.
@@ -266,19 +248,18 @@ manifest for both (`BENCH_MANIFEST`).
 
 ## 17. The machine describes itself
 
-Kernel, scheduler, isolated CPUs, governor, clock source, compiler and locked memory are read by the program
-and written into the result file, the S-CORE versions and the commit are added by the script. Before, all
-of this was typed into the results log by hand. A number whose setup is known only from memory cannot be
-compared with anything, and nobody can check it.
+Processor, kernel, scheduler, isolated CPUs, clock source, compiler and locked memory are read by the program
+and written into the result file. The script adds the S-CORE versions and the commit. A number whose setup is known
+only from memory cannot be compared with anything, and nobody can check it.
 
-The raw files are published for the same reason. `tools/summarise_results.py` copies them to
-`site/data/raw/`, without the host name and the path of the executable.
+The raw files are published for the same reason, in `site/data/raw/`, without the host name and the path of the
+executable. Every number on the results page and in the results log is calculated from them.
 
 ## 18. Nothing else on the measured CPU
 
-The Reflector's main thread used to wait for Ctrl+C in a loop that woke up every 100 ms. That is ten
-interruptions per second on the very core that is being measured. It now sleeps in `sem_wait()` until the
-signal handler posts the semaphore.
+While the handlers do the work, the Reflector's main thread has nothing to do but wait for Ctrl+C. A loop that looks
+every 100 ms would interrupt the very core that is being measured ten times per second. So it sleeps in `sem_wait()`
+until the signal handler posts the semaphore.
 
 ## Open questions and next experiments
 
@@ -287,6 +268,5 @@ signal handler posts the semaphore.
   all repetitions together.
 - **Cross-check against upstream.** The communication repository has its own
   `score/mw/com/performance_benchmarks`; comparing methods and results would validate both.
-- **An ARM64 board of my own.** The [published results](results-log.md) come from ARM64 machines that GitHub shares
-  between many users. They show the differences between the releases, but not the worst case of a machine that is set up
-  for real time.
+- **The worst case.** It needs a computer that nobody else uses, set up as in [04](04-linux-realtime-tuning.md), and hours
+  of measuring. The [published runs](results-log.md) cannot show it.

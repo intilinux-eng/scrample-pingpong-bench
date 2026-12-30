@@ -67,19 +67,19 @@ Structures in shared memory are reached through offset pointers (next section), 
 arithmetic on every access. To keep that off the hot path, skeletons and proxies resolve them once,
 when the service is offered or the proxy is created, into "local views" with ordinary pointers.
 
-Local views are not in 0.1.1, and most of the speed-up since then seems to come from them. This is a `perf`
-profile of the benchmark with `--reception=polling`, which leaves only the data path, taken in a virtual
-machine:
+Local views are not in 0.1.1, and most of the speed-up since then seems to come from them. A `perf` profile of the
+benchmark with polling, which leaves only the data path, shows where the time went:
 
-| `score_communication` | Time in offset-pointer functions | Time in local-view classes | Round trip, p50 |
+| `score_communication` | S-CORE | Time in offset-pointer functions | Time in local-view classes |
 |---|---|---|---|
-| 0.1.1 | 47 % | – | 3.05 µs |
-| 0.6.0 | 2 % | 38 % | 1.13 µs |
-| 0.7.0 | 0 % | 42 % | 1.12 µs |
+| 0.1.1 | v0.5.0-alpha | 47 % | – |
+| 0.6.0 | v0.10.0 | 2 % | 38 % |
+| 0.7.0 | v1.0.0 | 0 % | 42 % |
 
-The 1.9 µs per round trip saved here are most of what the version comparison with receive handlers finds
-as well (2.5 µs in two processes, 2.7 µs in one). On ARM64 the picture is the same with smaller numbers: 1.0 µs less
-when polling, 1.1 µs in two processes that sleep and 1.2 µs in one ([06](06-comparing-releases.md#finding-out-where-a-difference-comes-from)).
+(The profile was taken on x86-64. It shows shares, not times.) The published run on ARM64 fits: from v0.5.0-alpha to v1.0.0 a round trip got
+1.2 µs shorter in two processes, no matter whether they poll or sleep, and 1.6 µs shorter in one process. So the data path got
+faster, and the wake-up did not.
+[06](06-comparing-releases.md#finding-out-where-a-difference-comes-from) compares the configurations.
 
 ### It is not a queue
 
@@ -102,10 +102,9 @@ message channel of the operating system, and picks the channel
 |---|---|
 | Unix domain sockets (`score/message_passing/unix_domain`) | QNX dispatch (`score/message_passing/qnx_dispatch`) |
 
-This has not changed from 0.1.1 to 0.7.0. (An earlier version of this note said that 0.1.1 used POSIX
-message queues. It does still open one per process, but `Runtime::GetLolaMessaging()` returns the newer
-service, which uses sockets. In a system-call trace, 90 notifications went through `sendmsg()`, and the
-only message on the queue was the one that stops the reader at shutdown.)
+This has not changed from 0.1.1 to 0.7.0. (0.1.1 also opens a POSIX message queue per process, which is easy to
+mistake for the notification channel. In a system-call trace all notifications went through `sendmsg()`, and the only
+message on the queue was the one that stops the reader at shutdown.)
 
 One notification between two processes costs these system calls, as seen with `strace`:
 
@@ -126,8 +125,7 @@ worker threads, and one of them calls the handlers in the order in which they we
 
 This is what the benchmark really measures. With the payload out of the picture, a round trip of
 `BM_PingPong_NoFill` is a few atomic operations and one or two thread wake-ups: two between processes, but
-only one inside a process ([03](03-benchmark-design.md), section 14). That fits the 6.6 µs and 13.5 µs of the
-[2026-11-11 run](results-log.md).
+only one inside a process ([03](03-benchmark-design.md), section 14).
 
 ## A different address in every process
 
