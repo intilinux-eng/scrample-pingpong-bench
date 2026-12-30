@@ -334,8 +334,12 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 - The benchmark needs about 100 MiB in `/dev/shm` (5 slots × 10 MiB × 2 topics), and 150 MiB with more
   subscribers.
 - Starting `--role=listener` by hand needs a manifest with its own `"applicationID"` for each process.
-  Otherwise mw::com takes it for a restart of the Reflector, and the Reflector aborts.
+  Otherwise mw::com takes it for a restart of the Reflector, and one of the two aborts.
   `run_benchmark.sh` takes care of it; [docs/02](docs/02-mw-com-api-cheatsheet.md) explains it.
+- If the Reflector crashes, the Master ends with a segmentation fault. That is Google Benchmark 1.9.5, which does not
+  expect that all measurements of a test fail. The first error message is the one to look at.
+- After a crash of the Reflector the next run with two processes fails ("no pong received during the handshake"). The
+  one after that works again. All three S-CORE releases that I tried behave like this.
 - Some shared-memory files can stay in `/dev/shm` after a run. That's on purpose: LoLa only deletes a
   topic's shared memory when no reader is connected any more, so that a reader can carry on, or
   recover after a crash. After a two-process run it's Topic_A (`lola-*-0000000000006433-*`), after a

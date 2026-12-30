@@ -320,17 +320,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Two consumers of one event need different application ids. mw::com keeps a recovery log per id and takes a
-# second process with the same id (by default the user id) for a restart of the first one: it rolls the
-# first one's log back, and the first one aborts.
-manifest_with_application_id() {
+# manifest_for_listener <n>: prints the manifest with an application id of its own for listener n.
+#
+# mw::com keeps a recovery log per application id, so that a program can clean up after its own crash. Two running
+# programs with the same id look like one program that was restarted: the log of the first is rolled back while it is
+# still in use, and one of the two aborts. Without an id in the manifest mw::com takes the number of the Linux user,
+# which the Reflector and all listeners have in common. So every listener gets that number plus its own.
+manifest_for_listener() {
     python3 - "${MANIFEST}" "$1" <<'PYTHON'
 import json
+import os
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as file:
     manifest = json.load(file)
-manifest["global"]["applicationID"] = int(sys.argv[2])
+settings = manifest["global"]
+settings["applicationID"] = settings.get("applicationID", os.getuid()) + int(sys.argv[2])
 json.dump(manifest, sys.stdout, indent=2)
 PYTHON
 }
@@ -367,7 +372,7 @@ else
         listener_cores="${BENCH_LISTENER_CORES:-$(default_listener_cores)}"
         [[ -n "${listener_cores}" ]] || die "no CPU is left for the listeners, set BENCH_LISTENER_CORES"
         for ((listener = 1; listener <= LISTENERS; listener++)); do
-            manifest_with_application_id "$((1000 + listener))" >"${scratch}/listener_${listener}.json"
+            manifest_for_listener "${listener}" >"${scratch}/listener_${listener}.json"
             launch_on "${listener_cores}" --role=listener "--reception=${RECEPTION}" \
                 "--service_instance_manifest=${scratch}/listener_${listener}.json"
             "${launch[@]}" &
@@ -384,13 +389,20 @@ else
     launch_on "${MASTER_CORE}" --role=master "${common_args[@]}" "${benchmark_args[@]}"
     "${launch[@]}" || status=$?
 
-    # The Reflector exits with an error if it failed to answer a ping. The baseline's ends together with its
-    # Master, the one of mw::com waits for a signal.
+    # Look at how the others ended. One that crashed would otherwise go unnoticed, and the result would describe
+    # something else than what was asked for. The baseline's Reflector ends together with its Master, all programs
+    # that use mw::com wait for a signal.
     if ((status == 0)); then
         pid="${reflector_pid}"
         reflector_pid=""
         [[ "${TOOL}" == "baseline" ]] || kill -TERM "${pid}" 2>/dev/null || true
         wait "${pid}" || die "the Reflector exited with status $?"
+        for ((listener = 1; listener <= LISTENERS; listener++)); do
+            pid="${listener_pids[0]}"
+            listener_pids=("${listener_pids[@]:1}")
+            kill -TERM "${pid}" 2>/dev/null || true
+            wait "${pid}" || die "listener ${listener} exited with status $?"
+        done
     fi
 fi
 

@@ -91,6 +91,8 @@
 #include "score/mw/com/runtime.h"
 #include "score/mw/com/types.h"
 
+#include <score/assert.hpp>
+
 #include <semaphore.h>
 
 #include <algorithm>
@@ -282,6 +284,18 @@ void WaitForStop() noexcept
     {
         (void)::sem_wait(&g_stop_semaphore);
     }
+}
+
+// S-CORE checks itself with assertions. When one fails, the program ends, by default without a word. This prints
+// which one it was. The program still ends right after.
+void ReportFailedAssertion(const score::cpp::handler_parameters& assertion)
+{
+    std::cerr << "S-CORE assertion failed: " << assertion.condition;
+    if (assertion.message != nullptr)
+    {
+        std::cerr << " (" << assertion.message << ')';
+    }
+    std::cerr << "\n  in " << assertion.function << ", " << assertion.file << ':' << assertion.line << std::endl;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1242,6 +1256,7 @@ int main(int argc, char** argv)
     std::signal(SIGINT, HandleSignal);
     std::signal(SIGTERM, HandleSignal);
 
+    score::cpp::set_assertion_handler(ReportFailedAssertion);
     pingpong::LockMemory();
 
     // Learning note: the runtime must be initialised before any skeleton or proxy is created. It

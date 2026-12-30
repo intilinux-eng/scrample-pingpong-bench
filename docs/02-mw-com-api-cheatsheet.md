@@ -79,10 +79,18 @@ The callable passed to `GetNewSamples` receives a `score::mw::com::SamplePtr<T>`
   [03, section 11](03-benchmark-design.md). Notifications from other processes all arrive on one thread.
 - **Two processes that read the same event need different application ids.** LoLa keeps a transaction log
   per application id, to clean up after a crash. If two consumers have the same id, the second one looks
-  like a restart of the first: LoLa rolls the log of the running process back, and that process aborts in
-  `TransactionLogLocalView::ReferenceTransactionBegin()` without a useful message. Without
-  `"applicationID"` in the `global` part of the manifest the id is the user id, so two processes started by
-  the same user are enough. Every process needs a manifest with its own number.
+  like a restart of the first: LoLa rolls the log of the running process back, and one of the two aborts in
+  `TransactionLogLocalView::ReferenceTransactionBegin()`. Without `"applicationID"` in the `global` part of the
+  manifest the id is the user id, so two processes started by the same user are enough. Every process needs a
+  manifest with its own number, and that number must not be the user id either.
+
+  This project fell into the trap itself. `run_benchmark.sh` used to give its listeners the ids 1001, 1002, and
+  so on, and on GitHub's machines 1001 is the user. One listener died in every test there. Nobody noticed,
+  because the script did not look at how the listeners ended. Now each one gets the user id plus its own number,
+  and a process that dies makes the script fail.
+- **A failed assertion is silent.** S-CORE checks its own state in many places. If a check fails, the program ends
+  with `abort()` and does not say why. `score::cpp::set_assertion_handler()` from `<score/assert.hpp>` takes a
+  function that is called first. The benchmark uses it to print the condition, the file and the line.
 - **At most five receive handlers per event and process.** The sixth is not called, only an error is logged.
 - **Polling means no handler at all.** `Send()` skips the notification only if no subscriber of the event has
   registered a handler.
