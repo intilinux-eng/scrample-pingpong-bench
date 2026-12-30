@@ -95,8 +95,8 @@ show the method and suggest an explanation, they are not a performance claim.
 ## On GitHub's machines, also ARM64
 
 The workflow [compare releases](../.github/workflows/compare-releases.yml) does all of this on GitHub's x86-64 and
-ARM64 machines. It runs when a pull request changes the tool or the list of releases, and by hand from the
-Actions page. The tables are in the summary of the run, all results in its artifacts.
+ARM64 machines, in about half an hour. Start it by hand from the Actions page, or give a pull request the label
+`compare releases`. The tables are in the summary of the run, all results in its artifacts.
 
 These are shared virtual machines. The *changes* in the tables mean something, because the releases take turns
 and the intervals show the noise. The times in microseconds are not performance results.

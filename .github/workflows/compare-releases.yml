@@ -19,8 +19,10 @@
 
 name: compare releases
 on:
+  # It takes half an hour, so it does not run by itself. To start it for a pull request, give that the label
+  # "compare releases".
   pull_request:
-    paths: ["tools/ab.py", "tools/ab_versions.txt", "tools/system_acl/**", ".github/workflows/compare-releases.yml"]
+    types: [labeled]
   workflow_dispatch:
 
 permissions:
@@ -32,15 +34,13 @@ concurrency:
 
 jobs:
   compare:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'compare releases'
     strategy:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
-    env:
-      # Two different cores on both machines. On x86-64, CPUs 0 and 1 are hyper-threads of the same one.
-      BENCH_CORES: "1,3"
     steps:
       # With the whole history, because the older releases are commits of this repository.
       - name: Checkout repository
@@ -55,6 +55,13 @@ jobs:
           sudo apt-get install --yes --quiet libacl1-dev
           echo "common --override_repository=score_baselibs++_repo_rules+acl-deb=${PWD}/tools/system_acl" \
             >> user.bazelrc
+
+      # Which CPUs are hyper-threads of the same core differs from one of GitHub's machines to the next.
+      - name: Choose two CPUs on different cores
+        run: |
+          cores="$(sort -u /sys/devices/system/cpu/cpu[0-9]*/topology/thread_siblings_list |
+            sed 's/.*[,-]//' | sort -n | tail -n 2 | paste -sd,)"
+          echo "BENCH_CORES=${cores}" | tee -a "${GITHUB_ENV}"
 
       - name: Build every release
         run: tools/ab.py build

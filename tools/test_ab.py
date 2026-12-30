@@ -104,7 +104,8 @@ class Compare(unittest.TestCase):
                          "repetitions": 1, "iterations": 50_000, "real_time": 3.0 * factor, "time_unit": "us",
                          "payload_bytes": size, "samples": 50_000, "rtt_p50_ns": 3000.0 * factor + index}
                         for size in (64, 512)]
-                context = {"host_name": "my-laptop", "executable": "/home/me/x", "date": "2026-12-30"}
+                context = {"host_name": "my-laptop", "executable": "/home/me/x", "date": "2026-12-30",
+                           "cpu_model": "Test CPU", "kernel": "6.8.0", "cpus_isolated": "none"}
                 file.write_text(json.dumps({"context": context, "benchmarks": rows}), encoding="utf-8")
 
     def output_of(self, **arguments) -> str:
@@ -121,6 +122,7 @@ class Compare(unittest.TestCase):
             self.assertIn("| Benchmark | Payload | old | new |", tables)
             self.assertIn("| NoFill | 64 B | 3.00 µs | -49.9 % (-50.0 … -49.9) |", tables)
             self.assertIn("**all sizes**", tables)
+            self.assertIn("Machine: Test CPU, kernel 6.8.0, isolated CPUs: none.", tables)
             self.assertEqual(tables, self.output_of(run=published))
             self.assertNotIn("my-laptop", published.read_text(encoding="utf-8"))
             self.assertNotIn("/home/me", published.read_text(encoding="utf-8"))

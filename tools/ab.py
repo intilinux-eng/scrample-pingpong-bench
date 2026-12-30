@@ -292,9 +292,18 @@ def compare_configuration(releases: list[str], results: list[dict], metric: str)
     return summarise_results.markdown_table(["Benchmark", "Payload", reference, *others], rows)
 
 
+def describe_machine(results: list[dict]) -> str:
+    """One line from the context that the benchmark writes into every result. It should name one machine only."""
+    def values(key: str) -> str:
+        return " / ".join(dict.fromkeys(str(result["context"].get(key, "unknown")) for result in results))
+
+    return f"Machine: {values('cpu_model')}, kernel {values('kernel')}, isolated CPUs: {values('cpus_isolated')}."
+
+
 def compare(args: argparse.Namespace) -> None:
     releases, results = load(args.run)
     rounds = max(result["round"] for result in results)
+    print(describe_machine(results) + "\n")
     print(f"First column of values: median over {rounds} rounds. Others: change against it, with the 95 % confidence\n"
           "interval. Negative is faster. ≈ marks a change whose interval contains zero: no difference was shown.\n")
     if rounds < 6:

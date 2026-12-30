@@ -155,6 +155,23 @@ inline std::string ReadPerCpu(const std::string& file)
     return joined;
 }
 
+// x86 kernels report the name of the CPU. ARM kernels report only who designed it and which type it is, as
+// numbers that a search engine knows: part 0xd49 of implementer 0x41 is an Arm Neoverse N2. On a board, the
+// device tree adds the name of the board.
+inline std::string CpuModel()
+{
+    const auto name = ReadField("/proc/cpuinfo", "model name");
+    const auto part = ReadField("/proc/cpuinfo", "CPU part");
+    if (!name.empty() || part.empty())
+    {
+        return name;
+    }
+    // The text in the device tree ends with a NUL character, which c_str() cuts off.
+    const std::string board{ReadFirstLine("/proc/device-tree/model").c_str()};
+    return "ARM part " + part + " of implementer " + ReadField("/proc/cpuinfo", "CPU implementer") +
+           (board.empty() ? "" : ", " + board);
+}
+
 inline std::string DescribeScheduler()
 {
     struct sched_param parameters
@@ -202,14 +219,7 @@ inline void AddEnvironmentContext()
     (void)::uname(&kernel);
     add("kernel", kernel.release);
     add("preempt_rt", std::string_view{kernel.version}.find("PREEMPT_RT") != std::string_view::npos ? "yes" : "no");
-    auto cpu_model = ReadField("/proc/cpuinfo", "model name");
-    if (cpu_model.empty())
-    {
-        // ARM boards have no "model name", but the device tree names the board. The text there ends with
-        // a NUL character, which c_str() cuts off.
-        cpu_model = ReadFirstLine("/proc/device-tree/model").c_str();
-    }
-    add("cpu_model", cpu_model);
+    add("cpu_model", CpuModel());
 
     add("cpus_allowed", ReadField("/proc/self/status", "Cpus_allowed_list"));
     add_or_none("cpus_isolated", ReadFirstLine("/sys/devices/system/cpu/isolated"));
