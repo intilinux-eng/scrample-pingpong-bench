@@ -11,9 +11,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-# Checks the tools, builds both benchmarks and runs a short smoke test of every mode, on x86-64 and on ARM64.
-# The numbers from a shared CI runner are NOT performance results: no core isolation,
-# no real-time scheduling. The run only proves that the binaries build and complete.
+# Checks the tools, builds both benchmarks and runs a short smoke test of every mode, on x86-64 and on ARM64. It only
+# shows that everything builds and works. The numbers in its output mean nothing. The published ones come from
+# measure.yml.
 
 name: build
 on:
@@ -37,7 +37,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v7
 
       - name: Test the Python tools
         run: python3 -m unittest discover -s tools
@@ -54,9 +54,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v7
 
-      - uses: bazel-contrib/setup-bazel@0.15.0
+      - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
           # The action does not tell architectures apart by itself.
@@ -110,7 +110,7 @@ jobs:
 
       - name: Upload smoke test output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: smoke-test-results-${{ runner.arch }}
           path: benchmark_results/

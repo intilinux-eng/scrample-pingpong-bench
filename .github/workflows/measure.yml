@@ -30,9 +30,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The processor that all published results come from: the Arm Neoverse N2, which most of GitHub's ARM64 machines have.
-  # Some have a newer one, and GitHub does not let you choose. Those are not measured, because their times are different.
-  # This is the number that Linux shows as "CPU part" in /proc/cpuinfo.
+  # The processor that all published results come from: the Arm Neoverse N2. Most of GitHub's ARM64 machines have it.
+  # Some have a newer one, and GitHub does not let you choose. Those are not measured, because their times are
+  # different. This is the number that Linux shows as "CPU part" in /proc/cpuinfo.
   REFERENCE_CPU_PART: "0xd49"
 
 jobs:
@@ -66,7 +66,7 @@ jobs:
       # has to be a real one.
       - name: Checkout repository
         if: steps.cpu.outputs.reference
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -89,7 +89,7 @@ jobs:
       # always(): if the measurement fails, its log is what one needs. It is in there as well.
       - name: Upload the results
         if: always() && steps.cpu.outputs.reference
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: machine-${{ matrix.machine }}
           path: results/
