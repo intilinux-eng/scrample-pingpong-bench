@@ -69,12 +69,31 @@ The callable passed to `GetNewSamples` receives a `score::mw::com::SamplePtr<T>`
   announced.
 - **`numberOfSampleSlots` must exceed what subscribers may hold.** With every slot referenced by a
   subscriber, `Allocate()` fails. The benchmark uses 5 slots and `Subscribe(2)`.
-- **A receive handler can overlap with itself.** Notifications are dispatched on a pool of two
-  worker threads (`kNumberOfLocalThreads = 2U` in `impl/bindings/lola/messaging/message_passing_service.cpp`),
-  so the invocation for the next sample can start while the previous one is still returning. Proxy
-  events and skeleton events are not safe for concurrent use. A handler that calls
-  `GetNewSamples()`, `Allocate()` or `Send()` must take a lock first. The symptom of getting this
-  wrong is rare, silent loss of samples. See [03, section 11](03-benchmark-design.md).
+- **A receive handler can overlap with itself.** Notifications from the same process are dispatched on a
+  pool of two worker threads (`kNumberOfLocalThreads = 2U` in
+  `impl/bindings/lola/messaging/message_passing_service.cpp`), so the invocation for the next sample can
+  start while the previous one is still returning. Proxy events and skeleton events are not safe for
+  concurrent use. A handler that calls `GetNewSamples()`, `Allocate()` or `Send()` must take a lock first.
+  The symptom of getting this wrong is rare, silent loss of samples. Release the lock before waking up
+  another thread, or the next call may wait for it for a long time. See
+  [03, section 11](03-benchmark-design.md). Notifications from other processes all arrive on one thread.
+- **Two processes that read the same event need different application ids.** LoLa keeps a transaction log
+  per application id, to clean up after a crash. If two consumers have the same id, the second one looks
+  like a restart of the first: LoLa rolls the log of the running process back, and one of the two aborts in
+  `TransactionLogLocalView::ReferenceTransactionBegin()`. Without `"applicationID"` in the `global` part of the
+  manifest the id is the user id, so two processes started by the same user are enough. Every process needs a
+  manifest with its own number, and that number must not be the user id either.
+
+  This project fell into the trap itself. `run_benchmark.sh` used to give its listeners the ids 1001, 1002, and
+  so on, and on GitHub's machines 1001 is the user. One listener died in every test there. Nobody noticed,
+  because the script did not look at how the listeners ended. Now each one gets the user id plus its own number,
+  and a process that dies makes the script fail.
+- **A failed assertion is silent.** S-CORE checks its own state in many places. If a check fails, the program ends
+  with `abort()` and does not say why. `score::cpp::set_assertion_handler()` from `<score/assert.hpp>` takes a
+  function that is called first. The benchmark uses it to print the condition, the file and the line.
+- **At most five receive handlers per event and process.** The sixth is not called, only an error is logged.
+- **Polling means no handler at all.** `Send()` skips the notification only if no subscriber of the event has
+  registered a handler.
 - **Runtime initialisation.** The benchmark passes the manifest path through
   `RuntimeConfiguration{score::filesystem::Path{path}}`. That overload exists unchanged from 0.1.1 to
   0.7.0. The command-line overload does not: see the last section.
@@ -106,4 +125,7 @@ of each version have the rest.
 | Bazel flag `use_typedshmd` | `@score_baselibs//score/memory/shared/flags` | `@score_communication//score/memory/shared/flags` | unchanged |
 | Tracing stub | `@score_communication//score/mw/com/flags:tracing_library=stub` | `@score_baselibs//score/analysis/tracing/generic_trace_library:implementation=…/stub_implementation` | unchanged |
 | Overrides the root module must repeat | `rules_boost` (master branch), `trlc` (git commit) | same | none: communication uses the registry's `boost.*` modules, and `trlc` 3.1.2 is a registry version |
-| Notification thread pool | `notify_event_handler.cpp`, 2 threads | `message_passing_service.cpp`, still 2 threads | unchanged, 2 threads |
+| `Send()` when nobody has a receive handler | still runs the notification code | skips it | skips it |
+| Notification thread pool for the same process | `message_passing_service.cpp`, 2 threads | unchanged | unchanged |
+| Notification of other processes | Unix domain sockets | unchanged | unchanged |
+| Hot path in shared memory | through offset pointers | through "local views", see [05](05-lola-internals.md#receiving) | unchanged |

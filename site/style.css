@@ -1,0 +1,185 @@
+/* The look of the results page: colours for light and dark mode, text, cards, tables and charts. */
+
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface-1: #fcfcfb;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.10);
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --accent-wash: rgba(42, 120, 214, 0.08);
+  --code-bg: #f0efec;
+  --bar-context: #b5b3aa;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface-1: #1a1a19;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255, 255, 255, 0.10);
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    --accent-wash: rgba(57, 135, 229, 0.12);
+      --code-bg: #262624;
+    --bar-context: #6b6962;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface-1: #1a1a19;
+  --text-primary: #f0efec;
+  --text-secondary: #c3c2b7;
+  --text-muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255, 255, 255, 0.10);
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --accent-wash: rgba(57, 135, 229, 0.12);
+  --code-bg: #262624;
+  --bar-context: #6b6962;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text-primary);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 1.35rem; margin: 48px 0 12px; line-height: 1.3; }
+p, li { color: var(--text-secondary); }
+strong { color: var(--text-primary); }
+a { color: var(--series-1); }
+code {
+  font: 0.88em/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  background: var(--code-bg);
+  padding: 1px 5px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.lede { font-size: 1.1rem; margin: 0 0 20px; }
+
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  margin: 20px 0;
+}
+.lesson {
+  border-left: 3px solid var(--series-1);
+  background: var(--accent-wash);
+  border-radius: 0 10px 10px 0;
+  padding: 12px 16px;
+  margin: 16px 0;
+}
+.lesson p { margin: 0; }
+.lesson .tag {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 24px 0; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.tile .label { font-size: 0.85rem; color: var(--text-secondary); }
+.tile .value { font-size: 1.7rem; font-weight: 600; line-height: 1.25; margin: 2px 0; }
+.tile .sub { font-size: 0.82rem; color: var(--text-muted); }
+
+.chart-title { font-weight: 600; margin: 0; color: var(--text-primary); }
+.chart-sub { font-size: 0.88rem; margin: 2px 0 0; color: var(--text-secondary); }
+.choice { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; font-weight: 600; margin: 24px 0 8px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button {
+  font: inherit; font-size: 0.85rem; border: 0; background: transparent; color: var(--text-secondary);
+  padding: 6px 12px; cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: var(--accent-wash); color: var(--text-primary); font-weight: 600; }
+.seg button:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 4px; font-size: 0.86rem; color: var(--text-secondary); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 16px; height: 2px; border-radius: 1px; }
+
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot svg:focus-visible { outline: 2px solid var(--series-1); outline-offset: 4px; border-radius: 4px; }
+.tick text, .axis-label { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.end-label { fill: var(--text-secondary); font-size: 11px; }
+.tooltip {
+  position: absolute; pointer-events: none; min-width: 170px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); padding: 8px 10px; font-size: 0.82rem; display: none; z-index: 2;
+}
+.tooltip .tt-head { color: var(--text-secondary); margin-bottom: 4px; }
+.tooltip .row { display: flex; align-items: center; gap: 8px; }
+.tooltip .row i { width: 12px; height: 2px; border-radius: 1px; flex: none; }
+.tooltip .row b { font-variant-numeric: tabular-nums; color: var(--text-primary); }
+.tooltip .row span { color: var(--text-secondary); }
+
+details { margin: 12px 0; }
+summary { cursor: pointer; color: var(--text-secondary); font-size: 0.9rem; }
+.table-wrap { overflow-x: auto; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; }
+td { color: var(--text-primary); }
+/* The tables of the changes have long cells. On a small screen the interval goes on a line of its own. */
+@media (max-width: 720px) {
+  #table-change td, #table-step td { white-space: pre; line-height: 1.4; }
+  #table-change th, #table-step th { white-space: normal; vertical-align: bottom; }
+}
+@media (max-width: 560px) {
+  #table-change td, #table-step td, #table-change th, #table-step th { padding: 6px 2px; font-size: 0.72rem; }
+}
+#table-change tr:last-child td, #table-step tr:last-child td { font-weight: 600; }
+caption { text-align: left; font-weight: 600; padding: 8px 0; color: var(--text-primary); }
+
+@media (max-width: 560px) { h1 { font-size: 1.55rem; } }
+footer { margin-top: 56px; font-size: 0.85rem; color: var(--text-muted); }
+footer p { color: var(--text-muted); }
+
+/* Bars (PingPong.bars in chart.js): a label, below it a bar with its value. */
+.bars { margin: 14px 0 4px; }
+.bars + .bars-title, .bars-title:not(:first-child) { margin-top: 22px; }
+.bars-title { font-size: 0.92rem; font-weight: 600; margin: 0; color: var(--text-primary); }
+.bar-row { display: grid; grid-template-columns: minmax(130px, 32%) 1fr; gap: 4px 14px; align-items: center; padding: 5px 0; }
+.bar-row:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 4px; }
+.bar-label { font-size: 0.88rem; color: var(--text-secondary); line-height: 1.3; }
+.bar-line { display: flex; align-items: center; gap: 8px; }
+.bar { height: 18px; border-radius: 0 4px 4px 0; background: var(--series-1); flex: none; }
+.bar.context { background: var(--bar-context); }
+.bar-value { font-size: 0.88rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-primary); white-space: nowrap; }
+@media (max-width: 560px) { .bar-row { grid-template-columns: 1fr; padding: 7px 0; } }
+
+/* The picture of the two programs at the top of the page. */
+.figure { margin: 18px 0; }
+.figure svg { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; }
+.figure text { fill: var(--text-primary); font-size: 14px; }
+.figure .small { fill: var(--text-secondary); font-size: 12px; }
+.figure rect { fill: var(--surface-1); stroke: var(--axis); }
+.figure path { fill: none; stroke: var(--series-1); stroke-width: 2; }
+.figure .head { fill: var(--series-1); stroke: none; }

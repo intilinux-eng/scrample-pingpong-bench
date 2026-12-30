@@ -1,167 +1,96 @@
 # Results log
 
-Measured runs go here, newest first. A number without its context cannot be compared or trusted, so
-every entry records the machine and the setup. Do not log runs from CI, WSL 2, containers or VMs as
-performance results.
+Every published run, newest first. A number without its context cannot be compared or trusted, so every entry says on which
+machines it was measured and links to the raw files. All runs are made in the same way, with the same script on machines with
+the same processor, so they can be compared with each other. [06](06-comparing-releases.md) explains the method and how to add
+a run.
 
-## 2026-11-11, Ryzen laptop, pinned cores, normal scheduler (learning run)
+How to read the numbers:
 
-Not a real-time result: no `SCHED_FIFO`, no isolated cores, memory not locked, desktop session
-running. The shapes of the curves are reliable; the tail values (p99.9, max) are not. The
-commented charts are on the [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/).
+- **Changes between releases count.** The releases take turns on the same machine, and several machines do the same.
+- **Times in microseconds are a rough guide.** Another kind of machine gives other times.
+- **The slowest round trips mean nothing.** The machines are virtual and share a computer with others, who can cause them.
 
-| | |
-|---|---|
-| Commit | `4f2c959` |
-| Machine | AMD Ryzen 9 7940HS, 8 cores / 16 threads (Zen 4), 1 MiB L2 per core, 16 MiB L3, 28 GiB RAM |
-| Kernel | `7.3.0-9-generic` (Ubuntu 26.10), PREEMPT_RT: no (PREEMPT_DYNAMIC) |
-| Compiler | GCC 15.3, `-c opt` |
-| Boot parameters | none (`quiet splash`) |
-| Governor | powersave (amd-pstate, EPP `balance_performance`) |
-| Topology | single process on cores 2,3 / two processes, Master core 2, Reflector core 3; `SCHED_OTHER` via `taskset`, no `chrt` |
-| cyclictest max | not measured |
-| Repetitions | 5; every value below is the median over the repetitions |
-| Raw data | `benchmark_results/linux_single.json`, `benchmark_results/linux_split.json` (local, untracked); condensed in [`site/data/results.json`](../site/data/results.json) |
+## 2026-12-30, 6 × Arm Neoverse N2: S-CORE v1.0.0, v0.10.0 and v0.5.0-alpha
 
-### Observations
-
-- **Zero-copy holds.** `BM_PingPong_NoFill` is flat from 64 B to 10 MiB: 6.6 µs in one process,
-  13.5 µs in two, fitted O(1) with 1 % RMS in both.
-- **The fill outside the timer still costs.** `BM_PingPong` rises to 13.8 µs (single) and 31.9 µs
-  (two processes) at 10 MiB. Writing 10 MiB evicts the L2/L3 working set of the next round trip.
-  Its O(log N) fit has an RMS of about 180 %, so it does not describe the data.
-- **FullEcho falls off the L3 cliff.** 2 MiB → 10 MiB is 5× the data but 8× the time (129 µs →
-  1048 µs): about 50 GB/s effective while the buffers fit in L3, about 30 GB/s once they go to DRAM.
-- **The process boundary costs about 7 µs per round trip.** In one process mw::com calls local
-  receive handlers directly (`NotifyEventLocally`); across processes the notification went through a
-  POSIX message queue. That was true for `score_communication` 0.1.1, which this run used; since 0.6.0
-  it is a Unix domain socket on Linux (see [05](05-lola-internals.md#notifications-take-a-side-channel)). A control run with two cores per process (Master 2,3, Reflector 4,5;
-  NoFill only, 3 repetitions) gave 14.0 µs at 64 B and 14.6 µs at 10 MiB, so core sharing is not the
-  cause.
-- **Long tail from the normal scheduler.** NoFill one-way p50 is about 3.2 µs, p99.9 about 7 µs, but
-  the max per run ranges from about 30 µs to 1.4 ms. At 4 KiB the single-process max (151 µs) is
-  higher than the two-process max (106 µs): a max is one sample and mostly measures disturbances.
-- **Next:** repeat with `isolcpus`, `SCHED_FIFO` (`run_benchmark.sh`), the performance governor and
-  a `cyclictest` baseline, and compare the tail.
-
-#### Single process (cores 2,3)
-
-**BM_PingPong**, fitted complexity lgN, RMS 183 %
-
-| Payload | RTT (µs) | one-way p50 (ns) | p99 (ns) | p99.9 (ns) | max (ns) | jitter stddev (ns) |
-|---|---|---|---|---|---|---|
-| 64 B | 6.5 | 3200 | 4108 | 6677 | 89957 | 710 |
-| 512 B | 6.4 | 3176 | 4058 | 6261 | 76177 | 446 |
-| 4 KiB | 6.5 | 3181 | 4262 | 7914 | 71344 | 723 |
-| 32 KiB | 6.6 | 3200 | 4433 | 30204 | 103132 | 1506 |
-| 256 KiB | 6.6 | 3240 | 4874 | 10960 | 94386 | 1133 |
-| 2 MiB | 8.0 | 4117 | 7774 | 24840 | 646842 | 3477 |
-| 10 MiB | 13.8 | 5440 | 16074 | 30525 | 820345 | 7103 |
-
-**BM_PingPong_NoFill**, fitted complexity (1), RMS 1 %
-
-| Payload | RTT (µs) | one-way p50 (ns) | p99 (ns) | p99.9 (ns) | max (ns) | jitter stddev (ns) |
-|---|---|---|---|---|---|---|
-| 64 B | 6.7 | 3241 | 4738 | 7608 | 196430 | 1022 |
-| 512 B | 6.7 | 3251 | 4969 | 9828 | 1381843 | 5692 |
-| 4 KiB | 6.6 | 3230 | 4513 | 6922 | 151303 | 553 |
-| 32 KiB | 6.7 | 3236 | 4869 | 7689 | 105906 | 501 |
-| 256 KiB | 6.6 | 3231 | 4598 | 7078 | 171214 | 656 |
-| 2 MiB | 6.5 | 3236 | 4474 | 6988 | 30700 | 300 |
-| 10 MiB | 6.6 | 3246 | 4508 | 7003 | 87222 | 383 |
-
-**BM_PingPong_FullEcho**, fitted complexity NlgN, RMS 17 %
-
-| Payload | RTT (µs) | one-way p50 (ns) | p99 (ns) | p99.9 (ns) | max (ns) | jitter stddev (ns) |
-|---|---|---|---|---|---|---|
-| 64 B | 7.3 | 3536 | 5234 | 8140 | 313440 | 1308 |
-| 512 B | 7.3 | 3542 | 5330 | 9062 | 1078400 | 3610 |
-| 4 KiB | 7.4 | 3656 | 5254 | 8410 | 442494 | 1809 |
-| 32 KiB | 9.3 | 4463 | 7033 | 10529 | 111682 | 888 |
-| 256 KiB | 16.9 | 8526 | 15048 | 21624 | 488406 | 3263 |
-| 2 MiB | 128.8 | 61030 | 111126 | 139282 | 489658 | 16217 |
-| 10 MiB | 1047.7 | 513716 | 732792 | 864280 | 864280 | 67798 |
-
-#### Two processes (Master core 2, Reflector core 3)
-
-**BM_PingPong**, fitted complexity lgN, RMS 180 %
-
-| Payload | RTT (µs) | one-way p50 (ns) | p99 (ns) | p99.9 (ns) | max (ns) | jitter stddev (ns) |
-|---|---|---|---|---|---|---|
-| 64 B | 14.2 | 6702 | 10374 | 36506 | 1208014 | 10574 |
-| 512 B | 13.5 | 6557 | 8991 | 13484 | 363486 | 2414 |
-| 4 KiB | 13.9 | 6577 | 9852 | 27159 | 827012 | 6284 |
-| 32 KiB | 13.6 | 6547 | 9226 | 13364 | 1021042 | 5830 |
-| 256 KiB | 14.0 | 6662 | 9638 | 29152 | 1310514 | 10943 |
-| 2 MiB | 15.6 | 7248 | 13178 | 42888 | 1022524 | 10119 |
-| 10 MiB | 31.9 | 12818 | 113735 | 618632 | 1348553 | 37163 |
-
-**BM_PingPong_NoFill**, fitted complexity (1), RMS 1 %
-
-| Payload | RTT (µs) | one-way p50 (ns) | p99 (ns) | p99.9 (ns) | max (ns) | jitter stddev (ns) |
-|---|---|---|---|---|---|---|
-| 64 B | 13.6 | 6562 | 9192 | 12908 | 467554 | 2962 |
-| 512 B | 13.7 | 6556 | 9482 | 17126 | 941208 | 5841 |
-| 4 KiB | 13.3 | 6527 | 8766 | 11476 | 106076 | 986 |
-| 32 KiB | 13.4 | 6532 | 8946 | 12117 | 135128 | 820 |
-| 256 KiB | 13.5 | 6637 | 8766 | 13234 | 182760 | 1216 |
-| 2 MiB | 13.7 | 6537 | 9307 | 22095 | 803865 | 5871 |
-| 10 MiB | 13.3 | 6502 | 8826 | 12137 | 222726 | 1503 |
-
-**BM_PingPong_FullEcho**, fitted complexity NlgN, RMS 16 %
-
-| Payload | RTT (µs) | one-way p50 (ns) | p99 (ns) | p99.9 (ns) | max (ns) | jitter stddev (ns) |
-|---|---|---|---|---|---|---|
-| 64 B | 14.0 | 6792 | 9497 | 23202 | 874728 | 4811 |
-| 512 B | 13.9 | 6822 | 9277 | 13199 | 163350 | 899 |
-| 4 KiB | 14.3 | 7018 | 9578 | 15443 | 407255 | 3730 |
-| 32 KiB | 17.2 | 8386 | 12623 | 19996 | 901401 | 4681 |
-| 256 KiB | 22.0 | 10469 | 18964 | 29172 | 784175 | 5985 |
-| 2 MiB | 135.9 | 62012 | 162293 | 314662 | 622488 | 21710 |
-| 10 MiB | 1017.2 | 495424 | 722308 | 1203841 | 1203841 | 55703 |
-
-## How to add an entry
-
-1. Prepare the machine as in [04 Linux real-time tuning](04-linux-realtime-tuning.md).
-2. Run `src/benchmark/run_benchmark.sh` (and `BENCH_MODE=split` for the two-process topology).
-3. Copy the template, fill it in from the JSON in `benchmark_results/`, and keep the JSON file
-   name so the raw data can be found again.
-
-## Template
-
-```markdown
-## YYYY-MM-DD, <short label>
+The [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) shows this run with charts and explains it.
 
 | | |
 |---|---|
-| Commit | `<git rev-parse --short HEAD>` |
-| Machine | <CPU model, cores, RAM> |
-| Kernel | `<uname -r>`, PREEMPT_RT: yes / no |
-| Boot parameters | `<isolcpus=... nohz_full=... rcu_nocbs=...>` |
-| Governor | <performance / ...> |
-| Topology | single process / two processes, cores <a>,<b>, SCHED_FIFO <prio> |
-| cyclictest max | <µs, 60 s run on the same cores> |
-| Raw data | `benchmark_results/<file>.json` |
+| Commit | `0535d6d` |
+| Machines | 6 of GitHub's ARM64 machines: 4 CPUs, Arm Neoverse N2 |
+| Kernel | 7.0.0-1020-azure, isolated CPUs: none |
+| Compiler | GCC 13.3.0, `-c opt` |
+| Scheduler | one process, sleeping: SCHED_FIFO 99; two processes, sleeping: SCHED_FIFO 99; two processes, polling: SCHED_OTHER |
+| Method | `tools/measure.sh`: 12 rounds, at least 23,172 round trips for every value |
+| Run | [measure, 52741131438](https://github.com/intilinux-eng/scrample-pingpong-bench/actions/runs/52741131438) |
+| Raw data | [machine 1](../site/data/raw/2026-12-30/machine-1), [machine 2](../site/data/raw/2026-12-30/machine-2), [machine 3](../site/data/raw/2026-12-30/machine-3), [machine 4](../site/data/raw/2026-12-30/machine-4), [machine 5](../site/data/raw/2026-12-30/machine-5), [machine 6](../site/data/raw/2026-12-30/machine-6) |
 
-### BM_PingPong (transfer only)
+All machines together: the median of their times, and the range of their changes.
 
-| Payload | one-way p50 (ns) | p99 (ns) | p99.9 (ns) | max (ns) | jitter stddev (ns) |
+| Round trip | v0.5.0-alpha | v0.10.0 | v1.0.0 | change to v1.0.0 | without mw::com |
 |---|---|---|---|---|---|
-| 64 B | | | | | |
-| 512 B | | | | | |
-| 4 KiB | | | | | |
-| 32 KiB | | | | | |
-| 256 KiB | | | | | |
-| 2 MiB | | | | | |
-| 10 MiB | | | | | |
+| One process, sleeping | 18.4 µs | 17.2 µs | 16.8 µs | −11.1 … −5.7 % | 14.0 µs |
+| Two processes, sleeping | 24.7 µs | 23.2 µs | 23.5 µs | −11.9 … −2.6 % | 18.7 µs |
+| Two processes, polling | 2.29 µs | 1.10 µs | 1.04 µs | −56.1 … −53.5 % | 0.31 µs |
 
-Fitted complexity: <BigO row>
+Each machine on its own, with the change against v0.5.0-alpha and its 95 % confidence interval. In the last
+row every machine counts as one observation.
 
-### BM_PingPong_FullEcho (fill + full copy)
+**One process, sleeping**
 
-<same table>
+| Machine | v0.5.0-alpha | v0.10.0 | v1.0.0 |
+|---|---|---|---|
+| 1 | 18.66 µs | 17.80 µs, −4.6 % (−5.3 … −3.9) | 17.44 µs, −6.4 % (−7.4 … −5.3) |
+| 2 | 17.80 µs | 17.11 µs, −4.0 % (−4.6 … −3.4) | 16.83 µs, −5.7 % (−6.2 … −5.1) |
+| 3 | 18.80 µs | 17.20 µs, −7.6 % (−9.0 … −6.2) | 16.84 µs, −9.6 % (−10.7 … −8.5) |
+| 4 | 18.21 µs | 16.79 µs, −7.7 % (−8.3 … −7.0) | 16.52 µs, −9.1 % (−9.8 … −8.5) |
+| 5 | 19.30 µs | 17.48 µs, −9.3 % (−9.7 … −8.9) | 17.15 µs, −11.1 % (−11.7 … −10.5) |
+| 6 | 17.81 µs | 16.83 µs, −5.5 % (−6.2 … −4.8) | 16.42 µs, −8.0 % (−8.7 … −7.3) |
+| all | 18.43 µs | 17.16 µs, −6.5 % (−8.6 … −4.3) | 16.84 µs, −8.3 % (−10.4 … −6.2) |
+
+**Two processes, sleeping**
+
+| Machine | v0.5.0-alpha | v0.10.0 | v1.0.0 |
+|---|---|---|---|
+| 1 | 25.44 µs | 22.57 µs, −9.9 % (−12.9 … −6.8) | 23.44 µs, −8.6 % (−13.4 … −3.6) |
+| 2 | 23.59 µs | 21.87 µs, −6.8 % (−9.3 … −4.3) | 21.54 µs, −7.5 % (−10.1 … −4.7) |
+| 3 | 23.68 µs | 22.22 µs, −7.0 % (−11.0 … −2.8) | 22.52 µs, −5.9 % (−10.4 … −1.2) |
+| 4 | 27.43 µs | 25.02 µs, −9.2 % (−13.9 … −4.1) | 24.30 µs, −11.9 % (−15.8 … −7.8) |
+| 5 | 24.03 µs | 23.80 µs, ≈ −2.1 % (−4.8 … +0.6) | 23.60 µs, ≈ −2.6 % (−6.1 … +1.0) |
+| 6 | 25.59 µs | 23.97 µs, −6.4 % (−9.3 … −3.3) | 23.64 µs, −6.9 % (−10.0 … −3.7) |
+| all | 24.73 µs | 23.19 µs, −6.9 % (−9.7 … −4.1) | 23.52 µs, −7.3 % (−10.4 … −4.0) |
+
+**Two processes, polling**
+
+| Machine | v0.5.0-alpha | v0.10.0 | v1.0.0 |
+|---|---|---|---|
+| 1 | 2.30 µs | 1.15 µs, −50.3 % (−53.2 … −47.2) | 1.09 µs, −53.5 % (−56.2 … −50.6) |
+| 2 | 2.38 µs | 1.11 µs, −51.4 % (−53.2 … −49.5) | 1.04 µs, −54.7 % (−56.3 … −53.1) |
+| 3 | 2.24 µs | 1.08 µs, −51.5 % (−53.3 … −49.7) | 1.03 µs, −54.4 % (−55.9 … −52.8) |
+| 4 | 2.26 µs | 1.10 µs, −51.4 % (−52.7 … −50.0) | 1.05 µs, −53.6 % (−54.9 … −52.3) |
+| 5 | 2.41 µs | 1.16 µs, −51.5 % (−52.9 … −50.2) | 1.05 µs, −56.1 % (−58.4 … −53.8) |
+| 6 | 2.29 µs | 1.09 µs, −52.7 % (−55.5 … −49.6) | 1.03 µs, −54.0 % (−55.9 … −52.1) |
+| all | 2.29 µs | 1.10 µs, −51.5 % (−52.3 … −50.7) | 1.04 µs, −54.4 % (−55.4 … −53.4) |
 
 ### Observations
 
-<What the numbers show, what was unexpected, what to try next.>
-```
+- **Zero-copy holds.** Between 64 B and 10 MiB the median of v1.0.0 changes by less than 1 % for all machines together, and by
+  1.8 % at most on a single one.
+- **1.2 to 1.6 µs saved, however the programs wait.** With all machines together, that is how much shorter a round trip got
+  from v0.5.0-alpha to v1.0.0. When polling, it is more than half of the time. When sleeping, it is a small part, because the
+  wake-up takes so long. This fits the explanation in [05](05-lola-internals.md#receiving): the data path got faster, the
+  wake-up did not.
+- **Most of it came with v0.10.0.** Compared directly, with all machines together, v1.0.0 is 6.0 % faster than v0.10.0 when
+  polling (−8.3 … −3.7) and 2.0 % in one process that sleeps (−2.4 … −1.6). In two processes that sleep no difference was
+  shown (≈ −0.4 %, −2.0 … +1.4).
+- **What mw::com adds** to the same exchange without it: 2.5 to 3.4 µs in one process, 3.6 to 5.6 µs in two, 0.7 to 0.8 µs
+  when polling.
+- **A futex would be quicker than a socket.** LoLa wakes up other processes through a Unix domain socket. The same wake-up
+  through a futex takes 4.1 to 5.9 µs less for a round trip. That is more than three times what all releases since
+  v0.5.0-alpha have saved.
+- **Copying is what costs time.** If the Master writes all bytes and the Reflector copies them back, 10 MiB take about 630 µs
+  instead of 23.
+- **Two processes that sleep scatter the most.** With v1.0.0 the machines need 21.5 to 24.3 µs, and the change since
+  v0.5.0-alpha goes from −12 to −3 %. On machine 5 alone no difference would have been shown. That is why one machine is not
+  enough.

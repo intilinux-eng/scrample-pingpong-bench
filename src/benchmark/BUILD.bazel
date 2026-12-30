@@ -11,9 +11,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# Ping-pong latency / jitter / throughput benchmark for score::mw::com.
+# Two benchmarks: score_pingpong_bench measures latency, jitter and throughput of score::mw::com,
+# ipc_baseline_bench the same exchange without it.
 #
 # This package also works unchanged inside a fork of eclipse-score/scrample. There, add this line
 # to MODULE.bazel first (scrample does not depend on Google Benchmark):
@@ -25,8 +26,31 @@ load("@rules_cc//cc:defs.bzl", "cc_binary")
 
 filegroup(
     name = "mw_com_config",
-    srcs = ["etc/mw_com_config.json"],
+    srcs = [
+        "etc/mw_com_config.json",
+        "etc/mw_com_config_fanout.json",
+    ],
     visibility = ["//visibility:public"],
+)
+
+# What both benchmarks share: statistics, counters, machine description, command line.
+cc_library(
+    name = "bench_support",
+    hdrs = [
+        "command_line.h",
+        "latency_stats.h",
+        "linux_environment.h",
+        "round_trip_report.h",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["@com_github_google_benchmark//:benchmark"],
+)
+
+cc_test(
+    name = "latency_stats_test",
+    size = "small",
+    srcs = ["latency_stats_test.cpp"],
+    deps = [":bench_support"],
 )
 
 cc_binary(
@@ -36,7 +60,20 @@ cc_binary(
     target_compatible_with = ["@platforms//os:linux"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bench_support",
         "@com_github_google_benchmark//:benchmark",
+        "@score_baselibs//score/language/futurecpp",
         "@score_communication//score/mw/com",
+    ],
+)
+
+cc_binary(
+    name = "ipc_baseline_bench",
+    srcs = ["ipc_baseline_bench.cpp"],
+    target_compatible_with = ["@platforms//os:linux"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":bench_support",
+        "@com_github_google_benchmark//:benchmark",
     ],
 )

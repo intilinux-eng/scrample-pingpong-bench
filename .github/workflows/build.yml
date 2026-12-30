@@ -11,9 +11,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-# Builds the benchmark and runs a short smoke test in both topologies.
-# The numbers from a shared CI runner are NOT performance results: no core isolation,
-# no real-time scheduling. The run only proves that the binary builds and completes.
+# Checks the tools, builds both benchmarks and runs a short smoke test of every mode, on x86-64 and on ARM64. It only
+# shows that everything builds and works. The numbers in its output mean nothing. The published ones come from
+# measure.yml.
 
 name: build
 on:
@@ -31,49 +31,87 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  TARGET: //src/benchmark:score_pingpong_bench
-  BINARY: bazel-bin/src/benchmark/score_pingpong_bench
-
 jobs:
-  build-and-smoke-test:
+  check-tools:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Test the Python tools
+        run: python3 -m unittest discover -s tools
+
+      - name: Check the shell scripts
+        run: shellcheck src/benchmark/run_benchmark.sh tools/measure.sh
+
+  build-and-smoke-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v7
 
-      - uses: bazel-contrib/setup-bazel@0.15.0
+      - uses: bazel-contrib/setup-bazel@0.19.2
         with:
           bazelisk-cache: true
-          disk-cache: ${{ github.workflow }}
+          # The action does not tell architectures apart by itself.
+          disk-cache: ${{ github.workflow }}-${{ runner.arch }}
           repository-cache: true
 
       - name: Build (opt)
-        run: bazel build --config=host -c opt --keep_going "${TARGET}"
+        run: bazel build --config=host -c opt --keep_going //src/benchmark:all
 
-      - name: Smoke test, single process
-        run: |
-          mkdir -p benchmark_results
-          "${BINARY}" --role=both \
-            --service_instance_manifest="${PWD}/src/benchmark/etc/mw_com_config.json" \
-            --benchmark_min_time=0.2s \
-            --benchmark_out=benchmark_results/ci_single.json --benchmark_out_format=json
+      - name: Test the statistics
+        run: bazel test --config=host -c opt --test_output=errors //src/benchmark:latency_stats_test
 
-      - name: Smoke test, two processes
+      # The normal scheduler, because SCHED_FIFO on a shared runner proves nothing more, and only CPUs that every
+      # runner has.
+      - name: Smoke test, every mode
+        env:
+          BENCH_SCHED: other
+          BENCH_CORES: "0,1"
+          BENCH_REPS: "1"
+          BENCH_LISTENER_CORES: "0,1"
         run: |
-          manifest="${PWD}/src/benchmark/etc/mw_com_config.json"
-          "${BINARY}" --role=reflector --service_instance_manifest="${manifest}" &
-          reflector_pid=$!
-          trap 'kill -TERM "${reflector_pid}" 2>/dev/null || true' EXIT
-          "${BINARY}" --role=master --service_instance_manifest="${manifest}" \
-            --benchmark_min_time=0.2s \
-            --benchmark_out=benchmark_results/ci_split.json --benchmark_out_format=json
+          smoke() {
+            echo "::group::$*"
+            env "$@" src/benchmark/run_benchmark.sh --benchmark_min_time=0.1s
+            echo "::endgroup::"
+          }
+          for mode in single split; do
+            for reception in handler polling; do
+              smoke BENCH_MODE="${mode}" BENCH_RECEPTION="${reception}"
+              smoke BENCH_MODE="${mode}" BENCH_RECEPTION="${reception}" BENCH_TOOL=baseline
+            done
+            smoke BENCH_MODE="${mode}" BENCH_LISTENERS=2
+          done
+
+      - name: Smoke test, tables
+        run: |
+          tools/summarise_results.py --publish benchmark_results/publish benchmark_results/*.json \
+            >> "${GITHUB_STEP_SUMMARY}"
+
+      # One executable under two names: this tests the tool, the "differences" mean nothing.
+      - name: Smoke test, release comparison
+        env:
+          BENCH_SCHED: other
+          BENCH_CORES: "0,1"
+        run: |
+          binary=bazel-bin/src/benchmark/score_pingpong_bench
+          tools/ab.py run --binary "a=${binary}" --binary "b=${binary}" --rounds 4 --min-time 0.02 --settle 0 \
+            --out benchmark_results/ab
+          tools/ab.py compare benchmark_results/ab --publish benchmark_results/ab.json > /dev/null
+          tools/ab.py compare benchmark_results/ab.json >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload smoke test output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: smoke-test-results
+          name: smoke-test-results-${{ runner.arch }}
           path: benchmark_results/
           if-no-files-found: ignore

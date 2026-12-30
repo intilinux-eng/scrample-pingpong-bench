@@ -4,8 +4,10 @@ MODULE.bazel.lock
 user.bazelrc
 /external
 
-# Benchmark output
+# Results of runs on this machine. The published ones are in site/data/raw/, see docs/06-comparing-releases.md.
 /benchmark_results/
+/ab/
+/results/
 
 # Build leftovers
 *.o

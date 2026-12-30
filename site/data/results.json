@@ -1,770 +1,3657 @@
 {
- "date": "2026-11-11",
- "commit": "4f2c959",
- "machine": "AMD Ryzen 9 7940HS (8 cores / 16 threads, Zen 4), 28 GiB RAM, Ubuntu 26.10, kernel 7.3.0-9-generic (PREEMPT_DYNAMIC, not PREEMPT_RT), GCC 15.3",
- "setup": "taskset pinned to cores 2,3 (single) or 2 + 3 (split); SCHED_OTHER (no sudo, no chrt); memory not locked; no isolcpus; governor powersave (amd-pstate EPP balance_performance); 5 repetitions, medians shown",
- "runs": [
+ "date": "2026-12-30",
+ "releases": [
+  "v0.5.0-alpha",
+  "v0.10.0",
+  "v1.0.0"
+ ],
+ "rounds": 12,
+ "sizes": [
   {
-   "context": {
-    "date": "2026-11-11T21:44:31+01:00",
-    "num_cpus": 16,
-    "mhz_per_cpu": 5263,
-    "cpu_scaling_enabled": true,
-    "load_avg": [
-     8.37549,
-     4.07227,
-     1.88281
-    ],
-    "library_version": "1.9.5",
-    "library_build_type": "release",
-    "topology": "single process",
-    "transport": "score::mw::com (LoLa shared memory)",
-    "slot_capacity_bytes": "10485760",
-    "caches": [
-     {
-      "type": "Data",
-      "level": 1,
-      "size": 32768,
-      "num_sharing": 2
-     },
-     {
-      "type": "Instruction",
-      "level": 1,
-      "size": 32768,
-      "num_sharing": 2
-     },
-     {
-      "type": "Unified",
-      "level": 2,
-      "size": 1048576,
-      "num_sharing": 2
-     },
-     {
-      "type": "Unified",
-      "level": 3,
-      "size": 16777216,
-      "num_sharing": 16
-     }
-    ]
-   },
-   "benchmarks": {
-    "BM_PingPong": {
-     "rows": [
-      {
-       "bytes": 64,
-       "label": "64 B",
-       "repetitions": 5,
-       "rtt_us": 6.4993098177812145,
-       "iterations": 108935,
-       "oneway_min_ns": 1948.5,
-       "oneway_mean_ns": 3249.6549088906227,
-       "oneway_p50_ns": 3200.5,
-       "oneway_p99_ns": 4107.5,
-       "oneway_p999_ns": 6677.0,
-       "oneway_max_ns": 89957.0,
-       "jitter_stddev_ns": 710.4769440547286,
-       "wall_round_trips_per_sec": 85196.99934752715
-      },
-      {
-       "bytes": 512,
-       "label": "512 B",
-       "repetitions": 5,
-       "rtt_us": 6.405915369570046,
-       "iterations": 109925,
-       "oneway_min_ns": 2043.5,
-       "oneway_mean_ns": 3202.957684785081,
-       "oneway_p50_ns": 3176.0,
-       "oneway_p99_ns": 4057.5,
-       "oneway_p999_ns": 6261.0,
-       "oneway_max_ns": 76177.0,
-       "jitter_stddev_ns": 446.45051018736564,
-       "wall_round_trips_per_sec": 86427.53840565802
-      },
-      {
-       "bytes": 4096,
-       "label": "4 KiB",
-       "repetitions": 5,
-       "rtt_us": 6.466500440208431,
-       "iterations": 110175,
-       "oneway_min_ns": 2174.0,
-       "oneway_mean_ns": 3233.2502201043794,
-       "oneway_p50_ns": 3181.0,
-       "oneway_p99_ns": 4262.5,
-       "oneway_p999_ns": 7914.0,
-       "oneway_max_ns": 71344.0,
-       "jitter_stddev_ns": 722.9114478568878,
-       "wall_round_trips_per_sec": 85041.03987573781
-      },
-      {
-       "bytes": 32768,
-       "label": "32 KiB",
-       "repetitions": 5,
-       "rtt_us": 6.600928005812001,
-       "iterations": 110120,
-       "oneway_min_ns": 2459.5,
-       "oneway_mean_ns": 3300.464002905921,
-       "oneway_p50_ns": 3200.5,
-       "oneway_p99_ns": 4433.0,
-       "oneway_p999_ns": 30204.5,
-       "oneway_max_ns": 103131.5,
-       "jitter_stddev_ns": 1505.568580350953,
-       "wall_round_trips_per_sec": 81950.76182859283
-      },
-      {
-       "bytes": 262144,
-       "label": "256 KiB",
-       "repetitions": 5,
-       "rtt_us": 6.639130103615691,
-       "iterations": 105293,
-       "oneway_min_ns": 2254.0,
-       "oneway_mean_ns": 3319.5650518078123,
-       "oneway_p50_ns": 3240.5,
-       "oneway_p99_ns": 4874.0,
-       "oneway_p999_ns": 10959.5,
-       "oneway_max_ns": 94385.5,
-       "jitter_stddev_ns": 1132.605369940686,
-       "wall_round_trips_per_sec": 70667.37894008281
-      },
-      {
-       "bytes": 2097152,
-       "label": "2 MiB",
-       "repetitions": 5,
-       "rtt_us": 8.034052125957711,
-       "iterations": 90665,
-       "oneway_min_ns": 3025.5,
-       "oneway_mean_ns": 4017.0260629790987,
-       "oneway_p50_ns": 4117.0,
-       "oneway_p99_ns": 7774.5,
-       "oneway_p999_ns": 24839.5,
-       "oneway_max_ns": 646842.0,
-       "jitter_stddev_ns": 3476.7595075224053,
-       "wall_round_trips_per_sec": 29827.494880163056
-      },
-      {
-       "bytes": 10485760,
-       "label": "10 MiB",
-       "repetitions": 5,
-       "rtt_us": 13.823122974553606,
-       "iterations": 52149,
-       "oneway_min_ns": 3657.0,
-       "oneway_mean_ns": 6911.561487276841,
-       "oneway_p50_ns": 5439.5,
-       "oneway_p99_ns": 16074.0,
-       "oneway_p999_ns": 30525.0,
-       "oneway_max_ns": 820345.0,
-       "jitter_stddev_ns": 7102.779744867335,
-       "wall_round_trips_per_sec": 2956.220016548828
-      }
-     ],
-     "big_o": "lgN",
-     "rms": 1.8318682308283039
-    },
-    "BM_PingPong_NoFill": {
-     "rows": [
-      {
-       "bytes": 64,
-       "label": "64 B",
-       "repetitions": 5,
-       "rtt_us": 6.658783378290663,
-       "iterations": 107510,
-       "oneway_min_ns": 1968.5,
-       "oneway_mean_ns": 3329.391689145196,
-       "oneway_p50_ns": 3241.0,
-       "oneway_p99_ns": 4738.5,
-       "oneway_p999_ns": 7608.5,
-       "oneway_max_ns": 196429.5,
-       "jitter_stddev_ns": 1021.8046365075871,
-       "wall_round_trips_per_sec": 82559.72467702568
-      },
-      {
-       "bytes": 512,
-       "label": "512 B",
-       "repetitions": 5,
-       "rtt_us": 6.7308221652123335,
-       "iterations": 107583,
-       "oneway_min_ns": 2099.0,
-       "oneway_mean_ns": 3365.4110826059878,
-       "oneway_p50_ns": 3251.0,
-       "oneway_p99_ns": 4969.0,
-       "oneway_p999_ns": 9828.0,
-       "oneway_max_ns": 1381843.0,
-       "jitter_stddev_ns": 5692.00690396734,
-       "wall_round_trips_per_sec": 81736.41684846574
-      },
-      {
-       "bytes": 4096,
-       "label": "4 KiB",
-       "repetitions": 5,
-       "rtt_us": 6.553529199948328,
-       "iterations": 100531,
-       "oneway_min_ns": 1923.5,
-       "oneway_mean_ns": 3276.764599974137,
-       "oneway_p50_ns": 3230.5,
-       "oneway_p99_ns": 4513.0,
-       "oneway_p999_ns": 6922.5,
-       "oneway_max_ns": 151303.0,
-       "jitter_stddev_ns": 553.2556515711101,
-       "wall_round_trips_per_sec": 84041.42756593785
-      },
-      {
-       "bytes": 32768,
-       "label": "32 KiB",
-       "repetitions": 5,
-       "rtt_us": 6.668144261398459,
-       "iterations": 102342,
-       "oneway_min_ns": 1978.5,
-       "oneway_mean_ns": 3334.0721306990285,
-       "oneway_p50_ns": 3236.0,
-       "oneway_p99_ns": 4869.0,
-       "oneway_p999_ns": 7689.0,
-       "oneway_max_ns": 105906.0,
-       "jitter_stddev_ns": 501.1935377853829,
-       "wall_round_trips_per_sec": 83038.28279771617
-      },
-      {
-       "bytes": 262144,
-       "label": "256 KiB",
-       "repetitions": 5,
-       "rtt_us": 6.5687933021315645,
-       "iterations": 107258,
-       "oneway_min_ns": 1898.0,
-       "oneway_mean_ns": 3284.3966510656546,
-       "oneway_p50_ns": 3231.0,
-       "oneway_p99_ns": 4598.0,
-       "oneway_p999_ns": 7078.0,
-       "oneway_max_ns": 171214.0,
-       "jitter_stddev_ns": 655.9307646456979,
-       "wall_round_trips_per_sec": 84115.71919744933
-      },
-      {
-       "bytes": 2097152,
-       "label": "2 MiB",
-       "repetitions": 5,
-       "rtt_us": 6.549713911522568,
-       "iterations": 106897,
-       "oneway_min_ns": 2003.5,
-       "oneway_mean_ns": 3274.856955761153,
-       "oneway_p50_ns": 3235.5,
-       "oneway_p99_ns": 4473.5,
-       "oneway_p999_ns": 6987.5,
-       "oneway_max_ns": 30700.5,
-       "jitter_stddev_ns": 300.0863250648489,
-       "wall_round_trips_per_sec": 84422.6396470025
-      },
-      {
-       "bytes": 10485760,
-       "label": "10 MiB",
-       "repetitions": 5,
-       "rtt_us": 6.566032405040129,
-       "iterations": 107545,
-       "oneway_min_ns": 2068.5,
-       "oneway_mean_ns": 3283.0162025198756,
-       "oneway_p50_ns": 3246.0,
-       "oneway_p99_ns": 4508.0,
-       "oneway_p999_ns": 7003.0,
-       "oneway_max_ns": 87222.5,
-       "jitter_stddev_ns": 382.5270278822902,
-       "wall_round_trips_per_sec": 84028.03442755576
-      }
-     ],
-     "big_o": "(1)",
-     "rms": 0.00989785137950588
-    },
-    "BM_PingPong_FullEcho": {
-     "rows": [
-      {
-       "bytes": 64,
-       "label": "64 B",
-       "repetitions": 5,
-       "rtt_us": 7.2654549490155045,
-       "iterations": 91008,
-       "oneway_min_ns": 2344.0,
-       "oneway_mean_ns": 3632.7274745077357,
-       "oneway_p50_ns": 3536.5,
-       "oneway_p99_ns": 5234.5,
-       "oneway_p999_ns": 8140.0,
-       "oneway_max_ns": 313440.5,
-       "jitter_stddev_ns": 1308.4151891295994,
-       "wall_round_trips_per_sec": 81877.64977486494
-      },
-      {
-       "bytes": 512,
-       "label": "512 B",
-       "repetitions": 5,
-       "rtt_us": 7.279155312896539,
-       "iterations": 89838,
-       "oneway_min_ns": 2474.5,
-       "oneway_mean_ns": 3639.5776564482735,
-       "oneway_p50_ns": 3541.5,
-       "oneway_p99_ns": 5329.5,
-       "oneway_p999_ns": 9061.5,
-       "oneway_max_ns": 1078400.5,
-       "jitter_stddev_ns": 3610.090307355969,
-       "wall_round_trips_per_sec": 82075.00230560153
-      },
-      {
-       "bytes": 4096,
-       "label": "4 KiB",
-       "repetitions": 5,
-       "rtt_us": 7.4462073867312375,
-       "iterations": 92788,
-       "oneway_min_ns": 2509.5,
-       "oneway_mean_ns": 3723.1036933655214,
-       "oneway_p50_ns": 3656.5,
-       "oneway_p99_ns": 5254.5,
-       "oneway_p999_ns": 8410.0,
-       "oneway_max_ns": 442493.5,
-       "jitter_stddev_ns": 1808.528801693158,
-       "wall_round_trips_per_sec": 80971.91012722901
-      },
-      {
-       "bytes": 32768,
-       "label": "32 KiB",
-       "repetitions": 5,
-       "rtt_us": 9.301612189461023,
-       "iterations": 75836,
-       "oneway_min_ns": 3080.5,
-       "oneway_mean_ns": 4650.806094730735,
-       "oneway_p50_ns": 4463.0,
-       "oneway_p99_ns": 7033.0,
-       "oneway_p999_ns": 10529.0,
-       "oneway_max_ns": 111681.5,
-       "jitter_stddev_ns": 888.4332589299491,
-       "wall_round_trips_per_sec": 70989.54058572506
-      },
-      {
-       "bytes": 262144,
-       "label": "256 KiB",
-       "repetitions": 5,
-       "rtt_us": 16.872107437200853,
-       "iterations": 40526,
-       "oneway_min_ns": 6126.0,
-       "oneway_mean_ns": 8436.053718600404,
-       "oneway_p50_ns": 8525.5,
-       "oneway_p99_ns": 15047.5,
-       "oneway_p999_ns": 21624.0,
-       "oneway_max_ns": 488406.5,
-       "jitter_stddev_ns": 3262.908643943188,
-       "wall_round_trips_per_sec": 45273.99647046489
-      },
-      {
-       "bytes": 2097152,
-       "label": "2 MiB",
-       "repetitions": 5,
-       "rtt_us": 128.75197721127876,
-       "iterations": 5178,
-       "oneway_min_ns": 46909.5,
-       "oneway_mean_ns": 64375.98860563924,
-       "oneway_p50_ns": 61030.5,
-       "oneway_p99_ns": 111125.5,
-       "oneway_p999_ns": 139281.5,
-       "oneway_max_ns": 489658.0,
-       "jitter_stddev_ns": 16217.098871389246,
-       "wall_round_trips_per_sec": 7338.5754685537995
-      },
-      {
-       "bytes": 10485760,
-       "label": "10 MiB",
-       "repetitions": 5,
-       "rtt_us": 1047.7316339563865,
-       "iterations": 642,
-       "oneway_min_ns": 436252.0,
-       "oneway_mean_ns": 523865.8169781931,
-       "oneway_p50_ns": 513716.5,
-       "oneway_p99_ns": 732791.5,
-       "oneway_p999_ns": 864279.5,
-       "oneway_max_ns": 864279.5,
-       "jitter_stddev_ns": 67798.29193762549,
-       "wall_round_trips_per_sec": 941.1167675339834
-      }
-     ],
-     "big_o": "NlgN",
-     "rms": 0.17223750120459405
-    }
-   },
-   "label": "Single process (cores 2,3)",
-   "source": "linux_single.json"
+   "bytes": 64,
+   "label": "64 B"
   },
   {
-   "context": {
-    "date": "2026-11-11T21:48:20+01:00",
-    "num_cpus": 16,
-    "mhz_per_cpu": 5263,
-    "cpu_scaling_enabled": true,
-    "load_avg": [
-     2.81982,
-     3.2627,
-     2.03613
-    ],
-    "library_version": "1.9.5",
-    "library_build_type": "release",
-    "topology": "two processes",
-    "transport": "score::mw::com (LoLa shared memory)",
-    "slot_capacity_bytes": "10485760",
-    "caches": [
-     {
-      "type": "Data",
-      "level": 1,
-      "size": 32768,
-      "num_sharing": 2
-     },
-     {
-      "type": "Instruction",
-      "level": 1,
-      "size": 32768,
-      "num_sharing": 2
-     },
-     {
-      "type": "Unified",
-      "level": 2,
-      "size": 1048576,
-      "num_sharing": 2
-     },
-     {
-      "type": "Unified",
-      "level": 3,
-      "size": 16777216,
-      "num_sharing": 16
-     }
-    ]
-   },
-   "benchmarks": {
-    "BM_PingPong": {
-     "rows": [
-      {
-       "bytes": 64,
-       "label": "64 B",
-       "repetitions": 5,
-       "rtt_us": 14.153167677557486,
-       "iterations": 5,
-       "oneway_min_ns": 6366.5,
-       "oneway_mean_ns": 7076.583838779104,
-       "oneway_p50_ns": 6702.0,
-       "oneway_p99_ns": 10374.0,
-       "oneway_p999_ns": 36506.0,
-       "oneway_max_ns": 1208014.5,
-       "jitter_stddev_ns": 10573.918823993243,
-       "wall_round_trips_per_sec": 49687.449078202786
-      },
-      {
-       "bytes": 512,
-       "label": "512 B",
-       "repetitions": 5,
-       "rtt_us": 13.482731403540342,
-       "iterations": 5,
-       "oneway_min_ns": 6301.5,
-       "oneway_mean_ns": 6741.365701770323,
-       "oneway_p50_ns": 6557.0,
-       "oneway_p99_ns": 8991.0,
-       "oneway_p999_ns": 13484.0,
-       "oneway_max_ns": 363486.0,
-       "jitter_stddev_ns": 2414.2310152452114,
-       "wall_round_trips_per_sec": 51650.95986858671
-      },
-      {
-       "bytes": 4096,
-       "label": "4 KiB",
-       "repetitions": 5,
-       "rtt_us": 13.880218963718516,
-       "iterations": 5,
-       "oneway_min_ns": 6331.5,
-       "oneway_mean_ns": 6940.109481859279,
-       "oneway_p50_ns": 6577.0,
-       "oneway_p99_ns": 9852.5,
-       "oneway_p999_ns": 27159.0,
-       "oneway_max_ns": 827012.0,
-       "jitter_stddev_ns": 6283.862905483971,
-       "wall_round_trips_per_sec": 50368.48553331503
-      },
-      {
-       "bytes": 32768,
-       "label": "32 KiB",
-       "repetitions": 5,
-       "rtt_us": 13.580489154281253,
-       "iterations": 5,
-       "oneway_min_ns": 6101.0,
-       "oneway_mean_ns": 6790.244577141004,
-       "oneway_p50_ns": 6547.0,
-       "oneway_p99_ns": 9226.5,
-       "oneway_p999_ns": 13364.0,
-       "oneway_max_ns": 1021042.0,
-       "jitter_stddev_ns": 5830.435217959992,
-       "wall_round_trips_per_sec": 50694.163614802324
-      },
-      {
-       "bytes": 262144,
-       "label": "256 KiB",
-       "repetitions": 5,
-       "rtt_us": 13.950273527672646,
-       "iterations": 5,
-       "oneway_min_ns": 6412.0,
-       "oneway_mean_ns": 6975.136763836264,
-       "oneway_p50_ns": 6662.0,
-       "oneway_p99_ns": 9637.5,
-       "oneway_p999_ns": 29152.5,
-       "oneway_max_ns": 1310514.5,
-       "jitter_stddev_ns": 10942.88166433963,
-       "wall_round_trips_per_sec": 45121.17330174316
-      },
-      {
-       "bytes": 2097152,
-       "label": "2 MiB",
-       "repetitions": 5,
-       "rtt_us": 15.621958698402215,
-       "iterations": 5,
-       "oneway_min_ns": 6807.0,
-       "oneway_mean_ns": 7810.979349200874,
-       "oneway_p50_ns": 7248.0,
-       "oneway_p99_ns": 13178.5,
-       "oneway_p999_ns": 42887.5,
-       "oneway_max_ns": 1022524.5,
-       "jitter_stddev_ns": 10118.671049147208,
-       "wall_round_trips_per_sec": 22053.336574429148
-      },
-      {
-       "bytes": 10485760,
-       "label": "10 MiB",
-       "repetitions": 5,
-       "rtt_us": 31.87518555183283,
-       "iterations": 5,
-       "oneway_min_ns": 7438.5,
-       "oneway_mean_ns": 15937.592775916337,
-       "oneway_p50_ns": 12818.0,
-       "oneway_p99_ns": 113735.0,
-       "oneway_p999_ns": 618631.5,
-       "oneway_max_ns": 1348553.0,
-       "jitter_stddev_ns": 37162.975109834624,
-       "wall_round_trips_per_sec": 2794.772897119724
-      }
+   "bytes": 512,
+   "label": "512 B"
+  },
+  {
+   "bytes": 4096,
+   "label": "4 KiB"
+  },
+  {
+   "bytes": 32768,
+   "label": "32 KiB"
+  },
+  {
+   "bytes": 262144,
+   "label": "256 KiB"
+  },
+  {
+   "bytes": 2097152,
+   "label": "2 MiB"
+  },
+  {
+   "bytes": 10485760,
+   "label": "10 MiB"
+  }
+ ],
+ "all_machines": {
+  "releases": {
+   "single-handler": {
+    "v0.5.0-alpha": {
+     "p50": [
+      18.4435,
+      18.4815,
+      18.39,
+      18.41,
+      18.484,
+      18.44,
+      18.3835
      ],
-     "big_o": "lgN",
-     "rms": 1.8010891344819053
+     "p50_all": 18.433,
+     "p99": [
+      21.448,
+      21.4045,
+      21.704,
+      21.485,
+      21.7075,
+      21.724,
+      21.7095
+     ],
+     "p99_all": 21.5735
     },
-    "BM_PingPong_NoFill": {
-     "rows": [
-      {
-       "bytes": 64,
-       "label": "64 B",
-       "repetitions": 5,
-       "rtt_us": 13.562040538745205,
-       "iterations": 5,
-       "oneway_min_ns": 6331.0,
-       "oneway_mean_ns": 6781.020269373043,
-       "oneway_p50_ns": 6562.0,
-       "oneway_p99_ns": 9191.5,
-       "oneway_p999_ns": 12908.0,
-       "oneway_max_ns": 467553.5,
-       "jitter_stddev_ns": 2961.825862634892,
-       "wall_round_trips_per_sec": 51494.90701693634
-      },
-      {
-       "bytes": 512,
-       "label": "512 B",
-       "repetitions": 5,
-       "rtt_us": 13.67730898809928,
-       "iterations": 5,
-       "oneway_min_ns": 6171.0,
-       "oneway_mean_ns": 6838.654494049964,
-       "oneway_p50_ns": 6556.5,
-       "oneway_p99_ns": 9482.0,
-       "oneway_p999_ns": 17126.0,
-       "oneway_max_ns": 941208.0,
-       "jitter_stddev_ns": 5840.524619589891,
-       "wall_round_trips_per_sec": 51159.83512103187
-      },
-      {
-       "bytes": 4096,
-       "label": "4 KiB",
-       "repetitions": 5,
-       "rtt_us": 13.289100441268221,
-       "iterations": 5,
-       "oneway_min_ns": 6301.0,
-       "oneway_mean_ns": 6644.550220634587,
-       "oneway_p50_ns": 6527.0,
-       "oneway_p99_ns": 8765.5,
-       "oneway_p999_ns": 11475.5,
-       "oneway_max_ns": 106076.5,
-       "jitter_stddev_ns": 986.0442880085004,
-       "wall_round_trips_per_sec": 52320.10198575011
-      },
-      {
-       "bytes": 32768,
-       "label": "32 KiB",
-       "repetitions": 5,
-       "rtt_us": 13.387254535363894,
-       "iterations": 5,
-       "oneway_min_ns": 6281.0,
-       "oneway_mean_ns": 6693.62726768218,
-       "oneway_p50_ns": 6532.0,
-       "oneway_p99_ns": 8946.0,
-       "oneway_p999_ns": 12117.0,
-       "oneway_max_ns": 135128.5,
-       "jitter_stddev_ns": 819.6369453926073,
-       "wall_round_trips_per_sec": 52005.12276334395
-      },
-      {
-       "bytes": 262144,
-       "label": "256 KiB",
-       "repetitions": 5,
-       "rtt_us": 13.46132847850306,
-       "iterations": 5,
-       "oneway_min_ns": 6301.5,
-       "oneway_mean_ns": 6730.6642392520525,
-       "oneway_p50_ns": 6637.0,
-       "oneway_p99_ns": 8766.0,
-       "oneway_p999_ns": 13233.5,
-       "oneway_max_ns": 182760.0,
-       "jitter_stddev_ns": 1215.6939506632232,
-       "wall_round_trips_per_sec": 51798.64576899872
-      },
-      {
-       "bytes": 2097152,
-       "label": "2 MiB",
-       "repetitions": 5,
-       "rtt_us": 13.71908748377544,
-       "iterations": 5,
-       "oneway_min_ns": 6216.0,
-       "oneway_mean_ns": 6859.543741887991,
-       "oneway_p50_ns": 6537.0,
-       "oneway_p99_ns": 9307.0,
-       "oneway_p999_ns": 22095.0,
-       "oneway_max_ns": 803865.0,
-       "jitter_stddev_ns": 5870.818301793483,
-       "wall_round_trips_per_sec": 50992.75598810992
-      },
-      {
-       "bytes": 10485760,
-       "label": "10 MiB",
-       "repetitions": 5,
-       "rtt_us": 13.29058731224391,
-       "iterations": 5,
-       "oneway_min_ns": 6281.0,
-       "oneway_mean_ns": 6645.293656122312,
-       "oneway_p50_ns": 6502.0,
-       "oneway_p99_ns": 8826.0,
-       "oneway_p999_ns": 12137.0,
-       "oneway_max_ns": 222726.5,
-       "jitter_stddev_ns": 1503.157626580143,
-       "wall_round_trips_per_sec": 52327.41803403687
-      }
+    "v0.10.0": {
+     "p50": [
+      17.0305,
+      17.181,
+      17.1715,
+      17.1875,
+      17.199,
+      17.172,
+      17.1435
      ],
-     "big_o": "(1)",
-     "rms": 0.00990400301922918
+     "p50_all": 17.1555,
+     "p50_change": [
+      -0.064545,
+      -0.085927,
+      -0.042663
+     ],
+     "p50_step": [
+      -0.064545,
+      -0.085927,
+      -0.042663
+     ],
+     "p99": [
+      19.768,
+      19.764,
+      20.086,
+      19.852,
+      19.7695,
+      19.6855,
+      19.7805
+     ],
+     "p99_all": 19.806,
+     "p99_change": [
+      -0.086534,
+      -0.098335,
+      -0.074579
+     ],
+     "p99_step": [
+      -0.086534,
+      -0.098335,
+      -0.074579
+     ]
     },
-    "BM_PingPong_FullEcho": {
-     "rows": [
-      {
-       "bytes": 64,
-       "label": "64 B",
-       "repetitions": 5,
-       "rtt_us": 13.998858965818403,
-       "iterations": 5,
-       "oneway_min_ns": 6547.0,
-       "oneway_mean_ns": 6999.429482909363,
-       "oneway_p50_ns": 6792.5,
-       "oneway_p99_ns": 9497.0,
-       "oneway_p999_ns": 23202.0,
-       "oneway_max_ns": 874728.0,
-       "jitter_stddev_ns": 4810.612593096211,
-       "wall_round_trips_per_sec": 51950.47404867049
-      },
-      {
-       "bytes": 512,
-       "label": "512 B",
-       "repetitions": 5,
-       "rtt_us": 13.90622327430676,
-       "iterations": 5,
-       "oneway_min_ns": 6627.0,
-       "oneway_mean_ns": 6953.111637153632,
-       "oneway_p50_ns": 6822.5,
-       "oneway_p99_ns": 9277.0,
-       "oneway_p999_ns": 13199.0,
-       "oneway_max_ns": 163349.5,
-       "jitter_stddev_ns": 899.0718561953905,
-       "wall_round_trips_per_sec": 52238.589565362076
-      },
-      {
-       "bytes": 4096,
-       "label": "4 KiB",
-       "repetitions": 5,
-       "rtt_us": 14.338846886681655,
-       "iterations": 5,
-       "oneway_min_ns": 6702.0,
-       "oneway_mean_ns": 7169.423443340809,
-       "oneway_p50_ns": 7017.5,
-       "oneway_p99_ns": 9577.5,
-       "oneway_p999_ns": 15443.0,
-       "oneway_max_ns": 407255.0,
-       "jitter_stddev_ns": 3730.381086209984,
-       "wall_round_trips_per_sec": 51064.51644479331
-      },
-      {
-       "bytes": 32768,
-       "label": "32 KiB",
-       "repetitions": 5,
-       "rtt_us": 17.2324954773116,
-       "iterations": 5,
-       "oneway_min_ns": 7413.5,
-       "oneway_mean_ns": 8616.247738655902,
-       "oneway_p50_ns": 8385.5,
-       "oneway_p99_ns": 12623.0,
-       "oneway_p999_ns": 19996.5,
-       "oneway_max_ns": 901401.0,
-       "jitter_stddev_ns": 4681.112216833833,
-       "wall_round_trips_per_sec": 44469.78207111848
-      },
-      {
-       "bytes": 262144,
-       "label": "256 KiB",
-       "repetitions": 5,
-       "rtt_us": 22.037731293605596,
-       "iterations": 5,
-       "oneway_min_ns": 10053.0,
-       "oneway_mean_ns": 11018.865646802791,
-       "oneway_p50_ns": 10469.0,
-       "oneway_p99_ns": 18964.0,
-       "oneway_p999_ns": 29172.5,
-       "oneway_max_ns": 784175.0,
-       "jitter_stddev_ns": 5984.662919500881,
-       "wall_round_trips_per_sec": 36628.388898344914
-      },
-      {
-       "bytes": 2097152,
-       "label": "2 MiB",
-       "repetitions": 5,
-       "rtt_us": 135.85671588536755,
-       "iterations": 5,
-       "oneway_min_ns": 55660.5,
-       "oneway_mean_ns": 67928.35794268362,
-       "oneway_p50_ns": 62012.0,
-       "oneway_p99_ns": 162293.0,
-       "oneway_p999_ns": 314662.5,
-       "oneway_max_ns": 622488.0,
-       "jitter_stddev_ns": 21709.574336044294,
-       "wall_round_trips_per_sec": 7045.024995418427
-      },
-      {
-       "bytes": 10485760,
-       "label": "10 MiB",
-       "repetitions": 5,
-       "rtt_us": 1017.2047271428562,
-       "iterations": 5,
-       "oneway_min_ns": 444887.5,
-       "oneway_mean_ns": 508602.3635714286,
-       "oneway_p50_ns": 495423.5,
-       "oneway_p99_ns": 722307.5,
-       "oneway_p999_ns": 1203841.0,
-       "oneway_max_ns": 1203841.0,
-       "jitter_stddev_ns": 55702.95988456587,
-       "wall_round_trips_per_sec": 973.5767758166955
-      }
+    "v1.0.0": {
+     "p50": [
+      16.7515,
+      16.831,
+      16.8625,
+      16.87,
+      16.873,
+      16.8285,
+      16.853
      ],
-     "big_o": "NlgN",
-     "rms": 0.15844594881267163
+     "p50_all": 16.8385,
+     "p50_change": [
+      -0.083271,
+      -0.104479,
+      -0.061562
+     ],
+     "p50_step": [
+      -0.020019,
+      -0.02379,
+      -0.016232
+     ],
+     "p99": [
+      19.293,
+      19.3465,
+      19.3705,
+      19.38,
+      19.495,
+      19.407,
+      19.385
+     ],
+     "p99_all": 19.367,
+     "p99_change": [
+      -0.109132,
+      -0.126818,
+      -0.091088
+     ],
+     "p99_step": [
+      -0.024739,
+      -0.034188,
+      -0.015197
+     ]
     }
    },
-   "label": "Two processes (Master core 2, Reflector core 3)",
-   "source": "linux_split.json"
+   "split-handler": {
+    "v0.5.0-alpha": {
+     "p50": [
+      24.591,
+      24.763,
+      24.695,
+      24.699,
+      24.625,
+      24.829,
+      24.7065
+     ],
+     "p50_all": 24.735,
+     "p99": [
+      29.953,
+      30.4305,
+      30.347,
+      30.177,
+      30.091,
+      29.809,
+      30.075
+     ],
+     "p99_all": 30.112
+    },
+    "v0.10.0": {
+     "p50": [
+      23.1505,
+      23.223,
+      23.093,
+      23.123,
+      23.175,
+      23.135,
+      23.313
+     ],
+     "p50_all": 23.1865,
+     "p50_change": [
+      -0.06937,
+      -0.09727,
+      -0.040608
+     ],
+     "p50_step": [
+      -0.06937,
+      -0.09727,
+      -0.040608
+     ],
+     "p99": [
+      27.4575,
+      27.5525,
+      26.915,
+      27.177,
+      27.603,
+      27.385,
+      27.227
+     ],
+     "p99_all": 27.3455,
+     "p99_change": [
+      -0.090482,
+      -0.123216,
+      -0.056525
+     ],
+     "p99_step": [
+      -0.090482,
+      -0.123216,
+      -0.056525
+     ]
+    },
+    "v1.0.0": {
+     "p50": [
+      23.518,
+      23.529,
+      23.453,
+      23.429,
+      23.509,
+      23.407,
+      23.5865
+     ],
+     "p50_all": 23.517,
+     "p50_change": [
+      -0.072696,
+      -0.10439,
+      -0.03988
+     ],
+     "p50_step": [
+      -0.003574,
+      -0.020412,
+      0.013554
+     ],
+     "p99": [
+      27.365,
+      27.1085,
+      27.407,
+      27.259,
+      27.149,
+      27.3645,
+      27.551
+     ],
+     "p99_all": 27.315,
+     "p99_change": [
+      -0.096623,
+      -0.131861,
+      -0.059955
+     ],
+     "p99_step": [
+      -0.006752,
+      -0.01865,
+      0.00529
+     ]
+    }
+   },
+   "split-polling": {
+    "v0.5.0-alpha": {
+     "p50": [
+      2.29,
+      2.292,
+      2.292,
+      2.292,
+      2.292,
+      2.292,
+      2.29
+     ],
+     "p50_all": 2.2915,
+     "p99": [
+      2.606,
+      2.5905,
+      2.592,
+      2.592,
+      2.584,
+      2.5835,
+      2.588
+     ],
+     "p99_all": 2.591
+    },
+    "v0.10.0": {
+     "p50": [
+      1.1055,
+      1.104,
+      1.1025,
+      1.104,
+      1.104,
+      1.104,
+      1.104
+     ],
+     "p50_all": 1.104,
+     "p50_change": [
+      -0.514723,
+      -0.522541,
+      -0.506778
+     ],
+     "p50_step": [
+      -0.514723,
+      -0.522541,
+      -0.506778
+     ],
+     "p99": [
+      1.198,
+      1.208,
+      1.2,
+      1.208,
+      1.204,
+      1.198,
+      1.204
+     ],
+     "p99_all": 1.203,
+     "p99_change": [
+      -0.534522,
+      -0.543283,
+      -0.525593
+     ],
+     "p99_step": [
+      -0.534522,
+      -0.543283,
+      -0.525593
+     ]
+    },
+    "v1.0.0": {
+     "p50": [
+      1.046,
+      1.046,
+      1.044,
+      1.042,
+      1.044,
+      1.044,
+      1.042
+     ],
+     "p50_all": 1.044,
+     "p50_change": [
+      -0.544048,
+      -0.554197,
+      -0.533668
+     ],
+     "p50_step": [
+      -0.060429,
+      -0.083341,
+      -0.036945
+     ],
+     "p99": [
+      1.132,
+      1.128,
+      1.124,
+      1.128,
+      1.1275,
+      1.128,
+      1.128
+     ],
+     "p99_all": 1.127,
+     "p99_change": [
+      -0.562549,
+      -0.581591,
+      -0.542641
+     ],
+     "p99_step": [
+      -0.060212,
+      -0.090953,
+      -0.028431
+     ]
+    }
+   }
+  },
+  "tests": {
+   "one process, sleeping": {
+    "BM_Baseline_Futex": {
+     "p50": [
+      14.0115
+     ],
+     "p99": [
+      15.867
+     ]
+    },
+    "BM_Baseline_UnixSocket": {
+     "p50": [
+      19.197
+     ],
+     "p99": [
+      22.1515
+     ]
+    },
+    "BM_PingPong": {
+     "p50": [
+      16.74,
+      16.7035,
+      16.836,
+      16.8155,
+      17.3875,
+      18.2195,
+      19.987
+     ],
+     "p99": [
+      20.131,
+      19.835,
+      19.728,
+      19.948,
+      23.859,
+      26.804,
+      29.8915
+     ]
+    },
+    "BM_PingPong_NoFill": {
+     "p50": [
+      16.7445,
+      16.7445,
+      16.76,
+      16.716,
+      16.7365,
+      16.7875,
+      16.8285
+     ],
+     "p99": [
+      19.611,
+      19.5315,
+      19.6275,
+      19.46,
+      19.636,
+      19.6235,
+      19.563
+     ]
+    },
+    "BM_PingPong_FullEcho": {
+     "p50": [
+      17.5,
+      17.296,
+      17.572,
+      19.492,
+      38.0745,
+      128.1465,
+      641.742
+     ],
+     "p99": [
+      20.3035,
+      19.9515,
+      20.591,
+      24.0085,
+      49.473,
+      151.7215,
+      null
+     ]
+    }
+   },
+   "two processes, sleeping": {
+    "BM_Baseline_Futex": {
+     "p50": [
+      13.976
+     ],
+     "p99": [
+      15.732
+     ]
+    },
+    "BM_Baseline_UnixSocket": {
+     "p50": [
+      18.6885
+     ],
+     "p99": [
+      21.068
+     ]
+    },
+    "BM_PingPong": {
+     "p50": [
+      23.0555,
+      22.979,
+      22.995,
+      22.923,
+      24.655,
+      25.991,
+      28.959
+     ],
+     "p99": [
+      27.443,
+      26.8785,
+      27.4435,
+      27.0345,
+      32.4115,
+      35.964,
+      51.7095
+     ]
+    },
+    "BM_PingPong_NoFill": {
+     "p50": [
+      22.667,
+      22.847,
+      22.9305,
+      22.9635,
+      23.2355,
+      22.9945,
+      22.915
+     ],
+     "p99": [
+      26.844,
+      27.535,
+      26.8865,
+      26.7505,
+      27.7405,
+      27.383,
+      27.191
+     ]
+    },
+    "BM_PingPong_FullEcho": {
+     "p50": [
+      23.6225,
+      23.571,
+      23.5345,
+      25.3425,
+      45.314,
+      135.487,
+      633.204
+     ],
+     "p99": [
+      27.811,
+      27.643,
+      27.759,
+      31.711,
+      59.0565,
+      null,
+      null
+     ]
+    }
+   },
+   "two processes, polling": {
+    "BM_Baseline_Spin": {
+     "p50": [
+      0.312
+     ],
+     "p99": [
+      0.332
+     ]
+    }
+   }
+  }
+ },
+ "machines": [
+  {
+   "raw": [
+    "raw/2026-12-30/machine-1/releases.json",
+    "raw/2026-12-30/machine-1/baseline_single_handler.json",
+    "raw/2026-12-30/machine-1/baseline_split_handler.json",
+    "raw/2026-12-30/machine-1/baseline_split_polling.json",
+    "raw/2026-12-30/machine-1/mwcom_single_handler.json",
+    "raw/2026-12-30/machine-1/mwcom_split_handler.json"
+   ],
+   "context": {
+    "cpu_model": "Arm Neoverse N2",
+    "num_cpus": 4,
+    "kernel": "7.0.0-1020-azure",
+    "compiler": "GCC 13.3.0",
+    "cpus_isolated": "none",
+    "score_communication": "0.7.0",
+    "score_baselibs": "0.3.0",
+    "commit": "0535d6d"
+   },
+   "scheduler": {
+    "single-handler": "SCHED_FIFO 99",
+    "split-handler": "SCHED_FIFO 99",
+    "split-polling": "SCHED_OTHER"
+   },
+   "fewest_round_trips": 23355,
+   "releases": {
+    "single-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       18.624,
+       18.736,
+       18.625,
+       18.657,
+       18.729,
+       18.641,
+       18.596
+      ],
+      "p50_all": 18.658,
+      "p99": [
+       22.273,
+       21.849,
+       21.896,
+       22.245,
+       21.873,
+       21.733,
+       21.733
+      ],
+      "p99_all": 21.943
+     },
+     "v0.10.0": {
+      "p50": [
+       17.705,
+       17.837,
+       17.817,
+       17.773,
+       17.797,
+       17.832,
+       17.824
+      ],
+      "p50_all": 17.798,
+      "p50_change": [
+       -0.045622,
+       -0.052678,
+       -0.038514
+      ],
+      "p50_step": [
+       -0.045622,
+       -0.052678,
+       -0.038514
+      ],
+      "p99": [
+       20.181,
+       20.369,
+       20.357,
+       20.424,
+       20.48,
+       20.401,
+       20.432
+      ],
+      "p99_all": 20.378,
+      "p99_change": [
+       -0.078544,
+       -0.100458,
+       -0.056097
+      ],
+      "p99_step": [
+       -0.078544,
+       -0.100458,
+       -0.056097
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       17.413,
+       17.429,
+       17.417,
+       17.441,
+       17.445,
+       17.428,
+       17.488
+      ],
+      "p50_all": 17.437,
+      "p50_change": [
+       -0.063795,
+       -0.074328,
+       -0.053142
+      ],
+      "p50_step": [
+       -0.019042,
+       -0.028952,
+       -0.00903
+      ],
+      "p99": [
+       19.832,
+       19.724,
+       19.76,
+       19.877,
+       19.784,
+       19.768,
+       19.805
+      ],
+      "p99_all": 19.793,
+      "p99_change": [
+       -0.102167,
+       -0.13258,
+       -0.070688
+      ],
+      "p99_step": [
+       -0.025637,
+       -0.047739,
+       -0.003022
+      ]
+     }
+    },
+    "split-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       25.165,
+       25.485,
+       25.433,
+       25.745,
+       25.361,
+       25.553,
+       25.329
+      ],
+      "p50_all": 25.439,
+      "p99": [
+       30.085,
+       30.933,
+       31.493,
+       30.689,
+       30.329,
+       30.177,
+       30.385
+      ],
+      "p99_all": 30.584
+     },
+     "v0.10.0": {
+      "p50": [
+       22.512,
+       22.529,
+       22.541,
+       22.577,
+       22.497,
+       22.461,
+       22.873
+      ],
+      "p50_all": 22.57,
+      "p50_change": [
+       -0.099204,
+       -0.12927,
+       -0.0681
+      ],
+      "p50_step": [
+       -0.099204,
+       -0.12927,
+       -0.0681
+      ],
+      "p99": [
+       26.453,
+       26.797,
+       26.389,
+       26.129,
+       26.757,
+       26.689,
+       26.505
+      ],
+      "p99_all": 26.531,
+      "p99_change": [
+       -0.112547,
+       -0.156895,
+       -0.065866
+      ],
+      "p99_step": [
+       -0.112547,
+       -0.156895,
+       -0.065866
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       23.448,
+       23.509,
+       23.369,
+       23.333,
+       23.445,
+       23.425,
+       23.521
+      ],
+      "p50_all": 23.436,
+      "p50_change": [
+       -0.086177,
+       -0.134042,
+       -0.035666
+      ],
+      "p50_step": [
+       0.014462,
+       -0.024265,
+       0.054727
+      ],
+      "p99": [
+       27.233,
+       26.973,
+       26.977,
+       26.757,
+       26.789,
+       27.165,
+       26.817
+      ],
+      "p99_all": 26.959,
+      "p99_change": [
+       -0.108858,
+       -0.160436,
+       -0.054111
+      ],
+      "p99_step": [
+       0.004157,
+       -0.039094,
+       0.049355
+      ]
+     }
+    },
+    "split-polling": {
+     "v0.5.0-alpha": {
+      "p50": [
+       2.296,
+       2.296,
+       2.296,
+       2.296,
+       2.296,
+       2.296,
+       2.296
+      ],
+      "p50_all": 2.296,
+      "p99": [
+       2.6,
+       2.589,
+       2.596,
+       2.596,
+       2.596,
+       2.596,
+       2.596
+      ],
+      "p99_all": 2.596
+     },
+     "v0.10.0": {
+      "p50": [
+       1.148,
+       1.148,
+       1.148,
+       1.152,
+       1.149,
+       1.148,
+       1.148
+      ],
+      "p50_all": 1.149,
+      "p50_change": [
+       -0.503044,
+       -0.531886,
+       -0.472424
+      ],
+      "p50_step": [
+       -0.503044,
+       -0.531886,
+       -0.472424
+      ],
+      "p99": [
+       1.224,
+       1.224,
+       1.224,
+       1.22,
+       1.228,
+       1.216,
+       1.22
+      ],
+      "p99_all": 1.222,
+      "p99_change": [
+       -0.532331,
+       -0.557905,
+       -0.505277
+      ],
+      "p99_step": [
+       -0.532331,
+       -0.557905,
+       -0.505277
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       1.089,
+       1.092,
+       1.093,
+       1.092,
+       1.093,
+       1.088,
+       1.088
+      ],
+      "p50_all": 1.091,
+      "p50_change": [
+       -0.534821,
+       -0.56185,
+       -0.506124
+      ],
+      "p50_step": [
+       -0.063944,
+       -0.101991,
+       -0.024285
+      ],
+      "p99": [
+       1.148,
+       1.16,
+       1.156,
+       1.148,
+       1.148,
+       1.156,
+       1.164
+      ],
+      "p99_all": 1.154,
+      "p99_change": [
+       -0.563369,
+       -0.588414,
+       -0.5368
+      ],
+      "p99_step": [
+       -0.066368,
+       -0.103785,
+       -0.027388
+      ]
+     }
+    }
+   },
+   "tests": {
+    "one process, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       14.52
+      ],
+      "p99": [
+       16.089
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       19.257
+      ],
+      "p99": [
+       21.425
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       17.304,
+       17.401,
+       17.345,
+       17.457,
+       18.112,
+       18.841,
+       23.449
+      ],
+      "p99": [
+       20.465,
+       20.281,
+       20.569,
+       20.025,
+       24.153,
+       26.465,
+       53.914
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       17.297,
+       17.257,
+       17.376,
+       17.328,
+       17.425,
+       17.504,
+       17.416
+      ],
+      "p99": [
+       19.817,
+       19.753,
+       19.873,
+       20.185,
+       19.913,
+       20.225,
+       20.177
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       18.041,
+       18.0,
+       18.377,
+       20.296,
+       38.81,
+       128.533,
+       550.563
+      ],
+      "p99": [
+       20.793,
+       20.424,
+       21.145,
+       23.873,
+       49.641,
+       152.35,
+       null
+      ]
+     }
+    },
+    "two processes, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       14.377
+      ],
+      "p99": [
+       15.833
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       18.465
+      ],
+      "p99": [
+       20.537
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       22.161,
+       22.297,
+       22.185,
+       22.2,
+       23.873,
+       25.352,
+       26.704
+      ],
+      "p99": [
+       26.016,
+       25.361,
+       25.049,
+       25.761,
+       31.297,
+       33.753,
+       52.009
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       22.225,
+       22.249,
+       22.305,
+       22.305,
+       22.329,
+       22.169,
+       22.129
+      ],
+      "p99": [
+       25.073,
+       24.872,
+       25.057,
+       25.009,
+       25.544,
+       25.521,
+       26.169
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       22.649,
+       22.761,
+       22.841,
+       24.377,
+       44.497,
+       133.396,
+       562.675
+      ],
+      "p99": [
+       26.897,
+       25.265,
+       26.385,
+       28.817,
+       55.538,
+       null,
+       null
+      ]
+     }
+    },
+    "two processes, polling": {
+     "BM_Baseline_Spin": {
+      "p50": [
+       0.416
+      ],
+      "p99": [
+       0.432
+      ]
+     }
+    }
+   }
+  },
+  {
+   "raw": [
+    "raw/2026-12-30/machine-2/releases.json",
+    "raw/2026-12-30/machine-2/baseline_single_handler.json",
+    "raw/2026-12-30/machine-2/baseline_split_handler.json",
+    "raw/2026-12-30/machine-2/baseline_split_polling.json",
+    "raw/2026-12-30/machine-2/mwcom_single_handler.json",
+    "raw/2026-12-30/machine-2/mwcom_split_handler.json"
+   ],
+   "context": {
+    "cpu_model": "Arm Neoverse N2",
+    "num_cpus": 4,
+    "kernel": "7.0.0-1020-azure",
+    "compiler": "GCC 13.3.0",
+    "cpus_isolated": "none",
+    "score_communication": "0.7.0",
+    "score_baselibs": "0.3.0",
+    "commit": "0535d6d"
+   },
+   "scheduler": {
+    "single-handler": "SCHED_FIFO 99",
+    "split-handler": "SCHED_FIFO 99",
+    "split-polling": "SCHED_OTHER"
+   },
+   "fewest_round_trips": 25781,
+   "releases": {
+    "single-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       17.853,
+       17.805,
+       17.828,
+       17.832,
+       17.781,
+       17.789,
+       17.741
+      ],
+      "p50_all": 17.804,
+      "p99": [
+       20.605,
+       20.577,
+       20.296,
+       20.689,
+       20.201,
+       20.68,
+       20.28
+      ],
+      "p99_all": 20.475
+     },
+     "v0.10.0": {
+      "p50": [
+       17.002,
+       17.148,
+       17.152,
+       17.14,
+       17.14,
+       17.109,
+       17.11
+      ],
+      "p50_all": 17.115,
+      "p50_change": [
+       -0.040046,
+       -0.045874,
+       -0.034182
+      ],
+      "p50_step": [
+       -0.040046,
+       -0.045874,
+       -0.034182
+      ],
+      "p99": [
+       19.245,
+       19.401,
+       19.389,
+       19.366,
+       19.345,
+       19.421,
+       19.392
+      ],
+      "p99_all": 19.365,
+      "p99_change": [
+       -0.075013,
+       -0.099257,
+       -0.050116
+      ],
+      "p99_step": [
+       -0.075013,
+       -0.099257,
+       -0.050116
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       16.74,
+       16.836,
+       16.853,
+       16.888,
+       16.852,
+       16.805,
+       16.86
+      ],
+      "p50_all": 16.833,
+      "p50_change": [
+       -0.056669,
+       -0.061963,
+       -0.051344
+      ],
+      "p50_step": [
+       -0.017316,
+       -0.023312,
+       -0.011284
+      ],
+      "p99": [
+       18.853,
+       18.952,
+       18.956,
+       19.009,
+       18.994,
+       19.004,
+       18.973
+      ],
+      "p99_all": 18.963,
+      "p99_change": [
+       -0.092482,
+       -0.115581,
+       -0.06878
+      ],
+      "p99_step": [
+       -0.018885,
+       -0.03334,
+       -0.004214
+      ]
+     }
+    },
+    "split-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       23.852,
+       23.625,
+       23.773,
+       23.456,
+       23.276,
+       23.581,
+       23.569
+      ],
+      "p50_all": 23.59,
+      "p99": [
+       28.225,
+       29.984,
+       28.62,
+       27.644,
+       27.669,
+       27.709,
+       27.573
+      ],
+      "p99_all": 28.203
+     },
+     "v0.10.0": {
+      "p50": [
+       21.768,
+       22.132,
+       21.972,
+       21.713,
+       21.776,
+       21.945,
+       21.812
+      ],
+      "p50_all": 21.874,
+      "p50_change": [
+       -0.068316,
+       -0.093026,
+       -0.042933
+      ],
+      "p50_step": [
+       -0.068316,
+       -0.093026,
+       -0.042933
+      ],
+      "p99": [
+       25.716,
+       26.084,
+       25.669,
+       25.812,
+       25.46,
+       25.433,
+       24.86
+      ],
+      "p99_all": 25.576,
+      "p99_change": [
+       -0.082977,
+       -0.107256,
+       -0.058037
+      ],
+      "p99_step": [
+       -0.082977,
+       -0.107256,
+       -0.058037
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       21.448,
+       21.512,
+       21.565,
+       21.541,
+       21.616,
+       21.601,
+       21.508
+      ],
+      "p50_all": 21.542,
+      "p50_change": [
+       -0.074559,
+       -0.101277,
+       -0.047047
+      ],
+      "p50_step": [
+       -0.006701,
+       -0.034206,
+       0.021588
+      ],
+      "p99": [
+       25.024,
+       24.909,
+       24.805,
+       25.049,
+       25.525,
+       24.9,
+       25.569
+      ],
+      "p99_all": 25.111,
+      "p99_change": [
+       -0.086722,
+       -0.115619,
+       -0.056881
+      ],
+      "p99_step": [
+       -0.004085,
+       -0.042486,
+       0.035857
+      ]
+     }
+    },
+    "split-polling": {
+     "v0.5.0-alpha": {
+      "p50": [
+       2.38,
+       2.38,
+       2.376,
+       2.38,
+       2.38,
+       2.376,
+       2.376
+      ],
+      "p50_all": 2.378,
+      "p99": [
+       2.616,
+       2.616,
+       2.616,
+       2.616,
+       2.616,
+       2.616,
+       2.616
+      ],
+      "p99_all": 2.616
+     },
+     "v0.10.0": {
+      "p50": [
+       1.112,
+       1.112,
+       1.109,
+       1.112,
+       1.112,
+       1.112,
+       1.112
+      ],
+      "p50_all": 1.111,
+      "p50_change": [
+       -0.513937,
+       -0.532117,
+       -0.495051
+      ],
+      "p50_step": [
+       -0.513937,
+       -0.532117,
+       -0.495051
+      ],
+      "p99": [
+       1.168,
+       1.173,
+       1.172,
+       1.172,
+       1.172,
+       1.168,
+       1.172
+      ],
+      "p99_all": 1.171,
+      "p99_change": [
+       -0.545692,
+       -0.562129,
+       -0.528639
+      ],
+      "p99_step": [
+       -0.545692,
+       -0.562129,
+       -0.528639
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       1.044,
+       1.044,
+       1.04,
+       1.036,
+       1.04,
+       1.04,
+       1.036
+      ],
+      "p50_all": 1.04,
+      "p50_change": [
+       -0.547063,
+       -0.562697,
+       -0.53087
+      ],
+      "p50_step": [
+       -0.068152,
+       -0.110051,
+       -0.024281
+      ],
+      "p99": [
+       1.101,
+       1.092,
+       1.092,
+       1.092,
+       1.092,
+       1.092,
+       1.093
+      ],
+      "p99_all": 1.093,
+      "p99_change": [
+       -0.57609,
+       -0.590497,
+       -0.561175
+      ],
+      "p99_step": [
+       -0.06691,
+       -0.108003,
+       -0.023923
+      ]
+     }
+    }
+   },
+   "tests": {
+    "one process, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       13.457
+      ],
+      "p99": [
+       14.64
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       18.728
+      ],
+      "p99": [
+       21.569
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       16.744,
+       16.68,
+       16.808,
+       16.664,
+       17.344,
+       18.088,
+       19.512
+      ],
+      "p99": [
+       18.904,
+       18.904,
+       18.953,
+       19.32,
+       23.681,
+       25.481,
+       26.465
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       16.737,
+       16.737,
+       16.8,
+       16.768,
+       16.753,
+       16.736,
+       16.881
+      ],
+      "p99": [
+       19.209,
+       18.944,
+       18.913,
+       18.912,
+       19.136,
+       19.008,
+       19.136
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       17.529,
+       17.312,
+       17.545,
+       19.448,
+       37.801,
+       128.044,
+       611.77
+      ],
+      "p99": [
+       19.889,
+       19.68,
+       20.049,
+       23.321,
+       46.977,
+       148.165,
+       null
+      ]
+     }
+    },
+    "two processes, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       13.752
+      ],
+      "p99": [
+       14.952
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       17.961
+      ],
+      "p99": [
+       20.24
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       21.392,
+       21.529,
+       21.296,
+       21.401,
+       22.617,
+       23.912,
+       26.0
+      ],
+      "p99": [
+       25.665,
+       24.025,
+       23.872,
+       24.488,
+       29.361,
+       31.329,
+       36.433
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       21.385,
+       21.577,
+       21.369,
+       21.457,
+       21.345,
+       21.473,
+       21.312
+      ],
+      "p99": [
+       24.289,
+       24.681,
+       24.129,
+       24.321,
+       24.385,
+       24.272,
+       24.113
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       21.873,
+       21.921,
+       22.225,
+       23.568,
+       43.353,
+       131.34,
+       575.984
+      ],
+      "p99": [
+       24.768,
+       25.937,
+       25.545,
+       27.377,
+       52.913,
+       150.493,
+       null
+      ]
+     }
+    },
+    "two processes, polling": {
+     "BM_Baseline_Spin": {
+      "p50": [
+       0.32
+      ],
+      "p99": [
+       0.336
+      ]
+     }
+    }
+   }
+  },
+  {
+   "raw": [
+    "raw/2026-12-30/machine-3/releases.json",
+    "raw/2026-12-30/machine-3/baseline_single_handler.json",
+    "raw/2026-12-30/machine-3/baseline_split_handler.json",
+    "raw/2026-12-30/machine-3/baseline_split_polling.json",
+    "raw/2026-12-30/machine-3/mwcom_single_handler.json",
+    "raw/2026-12-30/machine-3/mwcom_split_handler.json"
+   ],
+   "context": {
+    "cpu_model": "Arm Neoverse N2",
+    "num_cpus": 4,
+    "kernel": "7.0.0-1020-azure",
+    "compiler": "GCC 13.3.0",
+    "cpus_isolated": "none",
+    "score_communication": "0.7.0",
+    "score_baselibs": "0.3.0",
+    "commit": "0535d6d"
+   },
+   "scheduler": {
+    "single-handler": "SCHED_FIFO 99",
+    "split-handler": "SCHED_FIFO 99",
+    "split-polling": "SCHED_OTHER"
+   },
+   "fewest_round_trips": 25813,
+   "releases": {
+    "single-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       18.752,
+       18.807,
+       18.84,
+       18.834,
+       18.826,
+       18.787,
+       18.765
+      ],
+      "p50_all": 18.802,
+      "p99": [
+       21.342,
+       21.419,
+       21.471,
+       21.563,
+       21.571,
+       21.715,
+       21.686
+      ],
+      "p99_all": 21.538
+     },
+     "v0.10.0": {
+      "p50": [
+       17.059,
+       17.214,
+       17.191,
+       17.235,
+       17.258,
+       17.235,
+       17.177
+      ],
+      "p50_all": 17.196,
+      "p50_change": [
+       -0.076014,
+       -0.089516,
+       -0.062311
+      ],
+      "p50_step": [
+       -0.076014,
+       -0.089516,
+       -0.062311
+      ],
+      "p99": [
+       19.567,
+       19.639,
+       19.586,
+       19.823,
+       19.598,
+       19.59,
+       19.782
+      ],
+      "p99_all": 19.655,
+      "p99_change": [
+       -0.085582,
+       -0.106207,
+       -0.064482
+      ],
+      "p99_step": [
+       -0.085582,
+       -0.106207,
+       -0.064482
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       16.763,
+       16.826,
+       16.872,
+       16.852,
+       16.894,
+       16.852,
+       16.846
+      ],
+      "p50_all": 16.844,
+      "p50_change": [
+       -0.096118,
+       -0.106744,
+       -0.085366
+      ],
+      "p50_step": [
+       -0.021759,
+       -0.030677,
+       -0.012759
+      ],
+      "p99": [
+       19.247,
+       19.302,
+       19.511,
+       19.287,
+       19.563,
+       19.367,
+       19.415
+      ],
+      "p99_all": 19.385,
+      "p99_change": [
+       -0.099047,
+       -0.115898,
+       -0.081875
+      ],
+      "p99_step": [
+       -0.014725,
+       -0.028778,
+       -0.000469
+      ]
+     }
+    },
+    "split-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       23.942,
+       23.666,
+       23.607,
+       23.639,
+       23.57,
+       23.678,
+       23.631
+      ],
+      "p50_all": 23.676,
+      "p99": [
+       29.821,
+       28.777,
+       28.738,
+       28.383,
+       28.542,
+       28.758,
+       28.994
+      ],
+      "p99_all": 28.859
+     },
+     "v0.10.0": {
+      "p50": [
+       22.262,
+       22.166,
+       22.149,
+       22.171,
+       22.21,
+       22.402,
+       22.186
+      ],
+      "p50_all": 22.221,
+      "p50_change": [
+       -0.070123,
+       -0.110361,
+       -0.028064
+      ],
+      "p50_step": [
+       -0.070123,
+       -0.110361,
+       -0.028064
+      ],
+      "p99": [
+       26.498,
+       26.054,
+       26.233,
+       25.627,
+       25.682,
+       25.838,
+       26.203
+      ],
+      "p99_all": 26.019,
+      "p99_change": [
+       -0.081258,
+       -0.122805,
+       -0.037745
+      ],
+      "p99_step": [
+       -0.081258,
+       -0.122805,
+       -0.037745
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       22.53,
+       22.515,
+       22.599,
+       22.553,
+       22.443,
+       22.531,
+       22.451
+      ],
+      "p50_all": 22.517,
+      "p50_change": [
+       -0.058724,
+       -0.103593,
+       -0.011608
+      ],
+      "p50_step": [
+       0.012259,
+       -0.028703,
+       0.054948
+      ],
+      "p99": [
+       26.372,
+       26.178,
+       26.51,
+       26.623,
+       26.558,
+       26.715,
+       26.346
+      ],
+      "p99_all": 26.472,
+      "p99_change": [
+       -0.083914,
+       -0.124437,
+       -0.041514
+      ],
+      "p99_step": [
+       -0.00289,
+       -0.054473,
+       0.051507
+      ]
+     }
+    },
+    "split-polling": {
+     "v0.5.0-alpha": {
+      "p50": [
+       2.236,
+       2.236,
+       2.232,
+       2.236,
+       2.248,
+       2.236,
+       2.235
+      ],
+      "p50_all": 2.237,
+      "p99": [
+       2.515,
+       2.504,
+       2.511,
+       2.512,
+       2.544,
+       2.508,
+       2.508
+      ],
+      "p99_all": 2.515
+     },
+     "v0.10.0": {
+      "p50": [
+       1.084,
+       1.084,
+       1.084,
+       1.084,
+       1.084,
+       1.084,
+       1.08
+      ],
+      "p50_all": 1.083,
+      "p50_change": [
+       -0.515391,
+       -0.532938,
+       -0.497184
+      ],
+      "p50_step": [
+       -0.515391,
+       -0.532938,
+       -0.497184
+      ],
+      "p99": [
+       1.184,
+       1.175,
+       1.176,
+       1.176,
+       1.172,
+       1.176,
+       1.188
+      ],
+      "p99_all": 1.178,
+      "p99_change": [
+       -0.530121,
+       -0.546438,
+       -0.513218
+      ],
+      "p99_step": [
+       -0.530121,
+       -0.546438,
+       -0.513218
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       1.036,
+       1.032,
+       1.032,
+       1.028,
+       1.028,
+       1.028,
+       1.032
+      ],
+      "p50_all": 1.031,
+      "p50_change": [
+       -0.543787,
+       -0.558894,
+       -0.528162
+      ],
+      "p50_step": [
+       -0.058596,
+       -0.089224,
+       -0.026939
+      ],
+      "p99": [
+       1.124,
+       1.12,
+       1.112,
+       1.112,
+       1.115,
+       1.112,
+       1.124
+      ],
+      "p99_all": 1.117,
+      "p99_change": [
+       -0.553855,
+       -0.56683,
+       -0.540491
+      ],
+      "p99_step": [
+       -0.05051,
+       -0.080011,
+       -0.020062
+      ]
+     }
+    }
+   },
+   "tests": {
+    "one process, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       14.256
+      ],
+      "p99": [
+       15.927
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       19.831
+      ],
+      "p99": [
+       22.392
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       16.736,
+       16.727,
+       16.864,
+       16.967,
+       17.431,
+       18.24,
+       19.895
+      ],
+      "p99": [
+       20.112,
+       19.903,
+       20.447,
+       20.664,
+       23.687,
+       26.167,
+       28.192
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       16.752,
+       16.752,
+       16.72,
+       16.664,
+       16.72,
+       16.839,
+       16.776
+      ],
+      "p99": [
+       19.511,
+       19.488,
+       19.56,
+       19.367,
+       19.92,
+       19.656,
+       19.431
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       17.471,
+       17.28,
+       17.599,
+       19.536,
+       38.015,
+       128.197,
+       690.441
+      ],
+      "p99": [
+       20.296,
+       19.896,
+       20.535,
+       24.144,
+       48.135,
+       151.093,
+       null
+      ]
+     }
+    },
+    "two processes, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       14.2
+      ],
+      "p99": [
+       15.848
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       18.912
+      ],
+      "p99": [
+       21.599
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       23.136,
+       22.935,
+       23.224,
+       23.031,
+       24.095,
+       25.424,
+       27.784
+      ],
+      "p99": [
+       26.264,
+       25.951,
+       27.16,
+       26.327,
+       29.6,
+       33.887,
+       62.135
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       22.791,
+       23.096,
+       22.951,
+       23.048,
+       23.048,
+       23.063,
+       22.943
+      ],
+      "p99": [
+       26.039,
+       26.96,
+       26.639,
+       25.967,
+       26.36,
+       26.768,
+       26.327
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       23.607,
+       23.488,
+       23.631,
+       25.015,
+       44.591,
+       134.438,
+       730.337
+      ],
+      "p99": [
+       27.28,
+       27.072,
+       27.008,
+       30.696,
+       57.095,
+       null,
+       null
+      ]
+     }
+    },
+    "two processes, polling": {
+     "BM_Baseline_Spin": {
+      "p50": [
+       0.32
+      ],
+      "p99": [
+       0.36
+      ]
+     }
+    }
+   }
+  },
+  {
+   "raw": [
+    "raw/2026-12-30/machine-4/releases.json",
+    "raw/2026-12-30/machine-4/baseline_single_handler.json",
+    "raw/2026-12-30/machine-4/baseline_split_handler.json",
+    "raw/2026-12-30/machine-4/baseline_split_polling.json",
+    "raw/2026-12-30/machine-4/mwcom_single_handler.json",
+    "raw/2026-12-30/machine-4/mwcom_split_handler.json"
+   ],
+   "context": {
+    "cpu_model": "Arm Neoverse N2",
+    "num_cpus": 4,
+    "kernel": "7.0.0-1020-azure",
+    "compiler": "GCC 13.3.0",
+    "cpus_isolated": "none",
+    "score_communication": "0.7.0",
+    "score_baselibs": "0.3.0",
+    "commit": "0535d6d"
+   },
+   "scheduler": {
+    "single-handler": "SCHED_FIFO 99",
+    "split-handler": "SCHED_FIFO 99",
+    "split-polling": "SCHED_OTHER"
+   },
+   "fewest_round_trips": 23172,
+   "releases": {
+    "single-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       18.263,
+       18.227,
+       18.155,
+       18.163,
+       18.239,
+       18.239,
+       18.171
+      ],
+      "p50_all": 18.208,
+      "p99": [
+       21.427,
+       21.39,
+       21.531,
+       21.407,
+       21.711,
+       21.65,
+       21.659
+      ],
+      "p99_all": 21.539
+     },
+     "v0.10.0": {
+      "p50": [
+       16.715,
+       16.763,
+       16.879,
+       16.827,
+       16.803,
+       16.747,
+       16.791
+      ],
+      "p50_all": 16.789,
+      "p50_change": [
+       -0.076563,
+       -0.083454,
+       -0.069621
+      ],
+      "p50_step": [
+       -0.076563,
+       -0.083454,
+       -0.069621
+      ],
+      "p99": [
+       19.783,
+       19.619,
+       19.827,
+       19.755,
+       19.751,
+       19.718,
+       19.779
+      ],
+      "p99_all": 19.747,
+      "p99_change": [
+       -0.087591,
+       -0.113946,
+       -0.060452
+      ],
+      "p99_step": [
+       -0.087591,
+       -0.113946,
+       -0.060452
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       16.475,
+       16.479,
+       16.571,
+       16.527,
+       16.527,
+       16.519,
+       16.539
+      ],
+      "p50_all": 16.52,
+      "p50_change": [
+       -0.091257,
+       -0.097812,
+       -0.084655
+      ],
+      "p50_step": [
+       -0.015912,
+       -0.01996,
+       -0.011847
+      ],
+      "p99": [
+       19.339,
+       19.391,
+       19.23,
+       19.251,
+       19.427,
+       19.447,
+       19.355
+      ],
+      "p99_all": 19.349,
+      "p99_change": [
+       -0.10412,
+       -0.131417,
+       -0.075966
+      ],
+      "p99_step": [
+       -0.018116,
+       -0.040627,
+       0.004923
+      ]
+     }
+    },
+    "split-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       27.454,
+       27.755,
+       27.427,
+       27.438,
+       27.543,
+       26.995,
+       27.395
+      ],
+      "p50_all": 27.43,
+      "p99": [
+       34.338,
+       34.658,
+       34.398,
+       34.25,
+       33.478,
+       34.046,
+       33.714
+      ],
+      "p99_all": 34.126
+     },
+     "v0.10.0": {
+      "p50": [
+       25.43,
+       24.966,
+       24.967,
+       24.983,
+       24.887,
+       24.835,
+       25.095
+      ],
+      "p50_all": 25.023,
+      "p50_change": [
+       -0.091556,
+       -0.139167,
+       -0.041312
+      ],
+      "p50_step": [
+       -0.091556,
+       -0.139167,
+       -0.041312
+      ],
+      "p99": [
+       30.474,
+       30.042,
+       30.242,
+       30.11,
+       29.946,
+       29.842,
+       30.202
+      ],
+      "p99_all": 30.123,
+      "p99_change": [
+       -0.133194,
+       -0.178515,
+       -0.085373
+      ],
+      "p99_step": [
+       -0.133194,
+       -0.178515,
+       -0.085373
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       24.047,
+       24.402,
+       24.283,
+       24.226,
+       24.427,
+       24.419,
+       24.291
+      ],
+      "p50_all": 24.299,
+      "p50_change": [
+       -0.118946,
+       -0.15776,
+       -0.078344
+      ],
+      "p50_step": [
+       -0.030151,
+       -0.078224,
+       0.020429
+      ],
+      "p99": [
+       28.682,
+       28.886,
+       29.306,
+       29.038,
+       29.37,
+       29.21,
+       28.99
+      ],
+      "p99_all": 29.069,
+      "p99_change": [
+       -0.154966,
+       -0.190899,
+       -0.117436
+      ],
+      "p99_step": [
+       -0.025117,
+       -0.075241,
+       0.027724
+      ]
+     }
+    },
+    "split-polling": {
+     "v0.5.0-alpha": {
+      "p50": [
+       2.256,
+       2.256,
+       2.256,
+       2.256,
+       2.256,
+       2.26,
+       2.26
+      ],
+      "p50_all": 2.257,
+      "p99": [
+       2.612,
+       2.592,
+       2.588,
+       2.588,
+       2.572,
+       2.571,
+       2.58
+      ],
+      "p99_all": 2.586
+     },
+     "v0.10.0": {
+      "p50": [
+       1.099,
+       1.096,
+       1.096,
+       1.096,
+       1.096,
+       1.096,
+       1.096
+      ],
+      "p50_all": 1.097,
+      "p50_change": [
+       -0.51356,
+       -0.527204,
+       -0.499523
+      ],
+      "p50_step": [
+       -0.51356,
+       -0.527204,
+       -0.499523
+      ],
+      "p99": [
+       1.176,
+       1.192,
+       1.184,
+       1.196,
+       1.18,
+       1.18,
+       1.18
+      ],
+      "p99_all": 1.184,
+      "p99_change": [
+       -0.541506,
+       -0.551636,
+       -0.531148
+      ],
+      "p99_step": [
+       -0.541506,
+       -0.551636,
+       -0.531148
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       1.052,
+       1.052,
+       1.052,
+       1.056,
+       1.056,
+       1.052,
+       1.052
+      ],
+      "p50_all": 1.053,
+      "p50_change": [
+       -0.536318,
+       -0.549124,
+       -0.523149
+      ],
+      "p50_step": [
+       -0.046784,
+       -0.072339,
+       -0.020525
+      ],
+      "p99": [
+       1.14,
+       1.136,
+       1.132,
+       1.144,
+       1.14,
+       1.136,
+       1.132
+      ],
+      "p99_all": 1.137,
+      "p99_change": [
+       -0.562226,
+       -0.572823,
+       -0.551366
+      ],
+      "p99_step": [
+       -0.04519,
+       -0.068543,
+       -0.021251
+      ]
+     }
+    }
+   },
+   "tests": {
+    "one process, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       13.767
+      ],
+      "p99": [
+       15.807
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       19.07
+      ],
+      "p99": [
+       21.911
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       16.519,
+       16.535,
+       16.527,
+       16.567,
+       17.278,
+       18.199,
+       20.079
+      ],
+      "p99": [
+       20.15,
+       19.767,
+       19.567,
+       19.871,
+       24.031,
+       27.143,
+       30.966
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       16.583,
+       16.671,
+       16.575,
+       16.479,
+       16.543,
+       16.615,
+       16.495
+      ],
+      "p99": [
+       19.711,
+       19.575,
+       19.695,
+       19.447,
+       19.559,
+       19.591,
+       19.695
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       17.263,
+       17.007,
+       17.415,
+       19.415,
+       38.134,
+       128.096,
+       631.233
+      ],
+      "p99": [
+       20.311,
+       20.007,
+       20.647,
+       24.47,
+       50.189,
+       165.006,
+       null
+      ]
+     }
+    },
+    "two processes, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       13.728
+      ],
+      "p99": [
+       15.631
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       19.574
+      ],
+      "p99": [
+       23.414
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       22.975,
+       23.023,
+       22.766,
+       22.815,
+       25.215,
+       26.558,
+       30.134
+      ],
+      "p99": [
+       28.622,
+       27.806,
+       27.727,
+       27.742,
+       33.526,
+       39.278,
+       60.156
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       22.543,
+       22.598,
+       22.91,
+       22.879,
+       23.423,
+       22.926,
+       22.887
+      ],
+      "p99": [
+       27.982,
+       28.11,
+       27.134,
+       27.534,
+       29.318,
+       27.998,
+       28.055
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       23.638,
+       23.654,
+       23.438,
+       25.67,
+       46.037,
+       136.536,
+       660.679
+      ],
+      "p99": [
+       28.342,
+       28.214,
+       28.51,
+       32.726,
+       61.453,
+       null,
+       null
+      ]
+     }
+    },
+    "two processes, polling": {
+     "BM_Baseline_Spin": {
+      "p50": [
+       0.304
+      ],
+      "p99": [
+       0.328
+      ]
+     }
+    }
+   }
+  },
+  {
+   "raw": [
+    "raw/2026-12-30/machine-5/releases.json",
+    "raw/2026-12-30/machine-5/baseline_single_handler.json",
+    "raw/2026-12-30/machine-5/baseline_split_handler.json",
+    "raw/2026-12-30/machine-5/baseline_split_polling.json",
+    "raw/2026-12-30/machine-5/mwcom_single_handler.json",
+    "raw/2026-12-30/machine-5/mwcom_split_handler.json"
+   ],
+   "context": {
+    "cpu_model": "Arm Neoverse N2",
+    "num_cpus": 4,
+    "kernel": "7.0.0-1020-azure",
+    "compiler": "GCC 13.3.0",
+    "cpus_isolated": "none",
+    "score_communication": "0.7.0",
+    "score_baselibs": "0.3.0",
+    "commit": "0535d6d"
+   },
+   "scheduler": {
+    "single-handler": "SCHED_FIFO 99",
+    "split-handler": "SCHED_FIFO 99",
+    "split-polling": "SCHED_OTHER"
+   },
+   "fewest_round_trips": 24872,
+   "releases": {
+    "single-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       19.229,
+       19.297,
+       19.308,
+       19.313,
+       19.317,
+       19.312,
+       19.296
+      ],
+      "p50_all": 19.296,
+      "p99": [
+       22.665,
+       22.841,
+       22.781,
+       22.893,
+       22.576,
+       22.721,
+       22.436
+      ],
+      "p99_all": 22.702
+     },
+     "v0.10.0": {
+      "p50": [
+       17.424,
+       17.485,
+       17.488,
+       17.493,
+       17.488,
+       17.485,
+       17.473
+      ],
+      "p50_all": 17.477,
+      "p50_change": [
+       -0.092755,
+       -0.096983,
+       -0.088508
+      ],
+      "p50_step": [
+       -0.092755,
+       -0.096983,
+       -0.088508
+      ],
+      "p99": [
+       20.345,
+       20.781,
+       20.645,
+       20.616,
+       20.468,
+       20.505,
+       20.709
+      ],
+      "p99_all": 20.581,
+      "p99_change": [
+       -0.107295,
+       -0.130849,
+       -0.083101
+      ],
+      "p99_step": [
+       -0.107295,
+       -0.130849,
+       -0.083101
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       17.096,
+       17.113,
+       17.196,
+       17.149,
+       17.221,
+       17.172,
+       17.101
+      ],
+      "p50_all": 17.15,
+      "p50_change": [
+       -0.110889,
+       -0.116906,
+       -0.10483
+      ],
+      "p50_step": [
+       -0.019987,
+       -0.026044,
+       -0.013893
+      ],
+      "p99": [
+       20.088,
+       19.889,
+       20.073,
+       19.945,
+       19.98,
+       19.921,
+       20.061
+      ],
+      "p99_all": 19.994,
+      "p99_change": [
+       -0.139305,
+       -0.158434,
+       -0.119742
+      ],
+      "p99_step": [
+       -0.035858,
+       -0.051352,
+       -0.020111
+      ]
+     }
+    },
+    "split-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       24.017,
+       24.041,
+       23.957,
+       24.017,
+       23.997,
+       24.105,
+       24.084
+      ],
+      "p50_all": 24.031,
+      "p99": [
+       29.709,
+       29.309,
+       29.737,
+       29.665,
+       29.853,
+       29.441,
+       29.765
+      ],
+      "p99_all": 29.64
+     },
+     "v0.10.0": {
+      "p50": [
+       23.789,
+       23.917,
+       23.829,
+       23.669,
+       23.853,
+       23.809,
+       23.753
+      ],
+      "p50_all": 23.803,
+      "p50_change": [
+       -0.021452,
+       -0.047749,
+       0.005571
+      ],
+      "p50_step": [
+       -0.021452,
+       -0.047749,
+       0.005571
+      ],
+      "p99": [
+       28.417,
+       28.325,
+       28.501,
+       28.225,
+       28.449,
+       28.417,
+       28.321
+      ],
+      "p99_all": 28.379,
+      "p99_change": [
+       -0.039176,
+       -0.084842,
+       0.008769
+      ],
+      "p99_step": [
+       -0.039176,
+       -0.084842,
+       0.008769
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       23.588,
+       23.549,
+       23.537,
+       23.525,
+       23.736,
+       23.437,
+       23.813
+      ],
+      "p50_all": 23.598,
+      "p50_change": [
+       -0.025983,
+       -0.061046,
+       0.01039
+      ],
+      "p50_step": [
+       -0.00463,
+       -0.041358,
+       0.033505
+      ],
+      "p99": [
+       28.509,
+       27.769,
+       28.037,
+       28.057,
+       28.056,
+       28.197,
+       28.289
+      ],
+      "p99_all": 28.131,
+      "p99_change": [
+       -0.05383,
+       -0.102391,
+       -0.002641
+      ],
+      "p99_step": [
+       -0.015251,
+       -0.062266,
+       0.03412
+      ]
+     }
+    },
+    "split-polling": {
+     "v0.5.0-alpha": {
+      "p50": [
+       2.409,
+       2.408,
+       2.408,
+       2.408,
+       2.408,
+       2.408,
+       2.408
+      ],
+      "p50_all": 2.408,
+      "p99": [
+       2.692,
+       2.696,
+       2.696,
+       2.696,
+       2.692,
+       2.7,
+       2.696
+      ],
+      "p99_all": 2.696
+     },
+     "v0.10.0": {
+      "p50": [
+       1.168,
+       1.161,
+       1.164,
+       1.161,
+       1.161,
+       1.16,
+       1.161
+      ],
+      "p50_all": 1.162,
+      "p50_change": [
+       -0.515472,
+       -0.529044,
+       -0.501509
+      ],
+      "p50_step": [
+       -0.515472,
+       -0.529044,
+       -0.501509
+      ],
+      "p99": [
+       1.24,
+       1.228,
+       1.228,
+       1.24,
+       1.228,
+       1.232,
+       1.228
+      ],
+      "p99_all": 1.232,
+      "p99_change": [
+       -0.535127,
+       -0.549747,
+       -0.520033
+      ],
+      "p99_step": [
+       -0.535127,
+       -0.549747,
+       -0.520033
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       1.048,
+       1.048,
+       1.048,
+       1.048,
+       1.048,
+       1.048,
+       1.048
+      ],
+      "p50_all": 1.048,
+      "p50_change": [
+       -0.561408,
+       -0.583757,
+       -0.537859
+      ],
+      "p50_step": [
+       -0.094806,
+       -0.129024,
+       -0.059244
+      ],
+      "p99": [
+       1.112,
+       1.112,
+       1.116,
+       1.112,
+       1.109,
+       1.12,
+       1.112
+      ],
+      "p99_all": 1.113,
+      "p99_change": [
+       -0.585916,
+       -0.606822,
+       -0.563898
+      ],
+      "p99_step": [
+       -0.109252,
+       -0.134696,
+       -0.083061
+      ]
+     }
+    }
+   },
+   "tests": {
+    "one process, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       14.601
+      ],
+      "p99": [
+       16.536
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       19.608
+      ],
+      "p99": [
+       22.665
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       16.913,
+       16.905,
+       16.976,
+       17.04,
+       18.025,
+       19.024,
+       21.513
+      ],
+      "p99": [
+       20.177,
+       19.937,
+       19.889,
+       20.641,
+       25.689,
+       28.265,
+       35.089
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       16.905,
+       17.017,
+       17.0,
+       17.001,
+       17.073,
+       17.113,
+       17.048
+      ],
+      "p99": [
+       20.048,
+       20.057,
+       19.944,
+       20.121,
+       19.713,
+       20.392,
+       20.193
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       17.969,
+       17.561,
+       17.992,
+       19.985,
+       39.001,
+       130.412,
+       655.55
+      ],
+      "p99": [
+       20.769,
+       20.457,
+       21.441,
+       25.041,
+       51.338,
+       167.565,
+       null
+      ]
+     }
+    },
+    "two processes, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       14.713
+      ],
+      "p99": [
+       16.704
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       19.033
+      ],
+      "p99": [
+       21.769
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       24.593,
+       24.465,
+       24.289,
+       24.488,
+       25.809,
+       27.081,
+       30.394
+      ],
+      "p99": [
+       30.497,
+       29.761,
+       29.785,
+       29.673,
+       33.977,
+       38.041,
+       51.41
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       24.369,
+       24.736,
+       24.393,
+       24.393,
+       24.265,
+       24.481,
+       24.529
+      ],
+      "p99": [
+       29.569,
+       29.489,
+       30.249,
+       28.649,
+       29.625,
+       29.473,
+       29.857
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       24.977,
+       25.025,
+       24.849,
+       26.497,
+       48.586,
+       141.437,
+       662.415
+      ],
+      "p99": [
+       30.153,
+       30.049,
+       30.433,
+       34.329,
+       64.154,
+       null,
+       null
+      ]
+     }
+    },
+    "two processes, polling": {
+     "BM_Baseline_Spin": {
+      "p50": [
+       0.28
+      ],
+      "p99": [
+       0.296
+      ]
+     }
+    }
+   }
+  },
+  {
+   "raw": [
+    "raw/2026-12-30/machine-6/releases.json",
+    "raw/2026-12-30/machine-6/baseline_single_handler.json",
+    "raw/2026-12-30/machine-6/baseline_split_handler.json",
+    "raw/2026-12-30/machine-6/baseline_split_polling.json",
+    "raw/2026-12-30/machine-6/mwcom_single_handler.json",
+    "raw/2026-12-30/machine-6/mwcom_split_handler.json"
+   ],
+   "context": {
+    "cpu_model": "Arm Neoverse N2",
+    "num_cpus": 4,
+    "kernel": "7.0.0-1020-azure",
+    "compiler": "GCC 13.3.0",
+    "cpus_isolated": "none",
+    "score_communication": "0.7.0",
+    "score_baselibs": "0.3.0",
+    "commit": "0535d6d"
+   },
+   "scheduler": {
+    "single-handler": "SCHED_FIFO 99",
+    "split-handler": "SCHED_FIFO 99",
+    "split-polling": "SCHED_OTHER"
+   },
+   "fewest_round_trips": 24141,
+   "releases": {
+    "single-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       17.884,
+       17.832,
+       17.849,
+       17.773,
+       17.756,
+       17.752,
+       17.84
+      ],
+      "p50_all": 17.812,
+      "p99": [
+       21.469,
+       21.305,
+       21.877,
+       21.161,
+       21.704,
+       21.941,
+       21.797
+      ],
+      "p99_all": 21.608
+     },
+     "v0.10.0": {
+      "p50": [
+       16.756,
+       16.789,
+       16.82,
+       16.864,
+       16.86,
+       16.845,
+       16.877
+      ],
+      "p50_all": 16.83,
+      "p50_change": [
+       -0.055136,
+       -0.061862,
+       -0.048362
+      ],
+      "p50_step": [
+       -0.055136,
+       -0.061862,
+       -0.048362
+      ],
+      "p99": [
+       19.753,
+       19.889,
+       20.345,
+       19.881,
+       19.788,
+       19.653,
+       19.749
+      ],
+      "p99_all": 19.865,
+      "p99_change": [
+       -0.08483,
+       -0.11301,
+       -0.055755
+      ],
+      "p99_step": [
+       -0.08483,
+       -0.11301,
+       -0.055755
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       16.424,
+       16.424,
+       16.413,
+       16.473,
+       16.473,
+       16.392,
+       16.372
+      ],
+      "p50_all": 16.424,
+      "p50_change": [
+       -0.079761,
+       -0.086801,
+       -0.072667
+      ],
+      "p50_step": [
+       -0.026062,
+       -0.033176,
+       -0.018896
+      ],
+      "p99": [
+       19.181,
+       19.069,
+       19.012,
+       19.473,
+       18.988,
+       19.305,
+       19.108
+      ],
+      "p99_all": 19.162,
+      "p99_change": [
+       -0.116864,
+       -0.13836,
+       -0.094831
+      ],
+      "p99_step": [
+       -0.035003,
+       -0.052934,
+       -0.016733
+      ]
+     }
+    },
+    "split-handler": {
+     "v0.5.0-alpha": {
+      "p50": [
+       25.648,
+       26.177,
+       25.433,
+       25.381,
+       25.253,
+       25.677,
+       25.529
+      ],
+      "p50_all": 25.585,
+      "p99": [
+       30.233,
+       30.877,
+       30.957,
+       31.069,
+       30.377,
+       30.649,
+       30.653
+      ],
+      "p99_all": 30.688
+     },
+     "v0.10.0": {
+      "p50": [
+       24.113,
+       23.961,
+       23.645,
+       24.137,
+       23.928,
+       24.009,
+       24.016
+      ],
+      "p50_all": 23.973,
+      "p50_change": [
+       -0.0636,
+       -0.093484,
+       -0.032731
+      ],
+      "p50_step": [
+       -0.0636,
+       -0.093484,
+       -0.032731
+      ],
+      "p99": [
+       28.5,
+       28.308,
+       27.441,
+       28.285,
+       28.556,
+       28.081,
+       27.949
+      ],
+      "p99_all": 28.16,
+      "p99_change": [
+       -0.090958,
+       -0.12524,
+       -0.055333
+      ],
+      "p99_step": [
+       -0.090958,
+       -0.12524,
+       -0.055333
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       23.812,
+       23.553,
+       23.769,
+       23.709,
+       23.573,
+       23.389,
+       23.652
+      ],
+      "p50_all": 23.637,
+      "p50_change": [
+       -0.069245,
+       -0.100432,
+       -0.036977
+      ],
+      "p50_step": [
+       -0.006028,
+       -0.032365,
+       0.021026
+      ],
+      "p99": [
+       27.497,
+       27.244,
+       27.837,
+       27.761,
+       27.509,
+       27.564,
+       28.285
+      ],
+      "p99_all": 27.671,
+      "p99_change": [
+       -0.088233,
+       -0.132796,
+       -0.04138
+      ],
+      "p99_step": [
+       0.002998,
+       -0.034038,
+       0.041454
+      ]
+     }
+    },
+    "split-polling": {
+     "v0.5.0-alpha": {
+      "p50": [
+       2.284,
+       2.288,
+       2.288,
+       2.288,
+       2.288,
+       2.288,
+       2.284
+      ],
+      "p50_all": 2.287,
+      "p99": [
+       2.528,
+       2.536,
+       2.536,
+       2.56,
+       2.532,
+       2.564,
+       2.532
+      ],
+      "p99_all": 2.541
+     },
+     "v0.10.0": {
+      "p50": [
+       1.084,
+       1.084,
+       1.084,
+       1.088,
+       1.088,
+       1.089,
+       1.088
+      ],
+      "p50_all": 1.086,
+      "p50_change": [
+       -0.526646,
+       -0.555477,
+       -0.495945
+      ],
+      "p50_step": [
+       -0.526646,
+       -0.555477,
+       -0.495945
+      ],
+      "p99": [
+       1.212,
+       1.248,
+       1.216,
+       1.22,
+       1.236,
+       1.216,
+       1.224
+      ],
+      "p99_all": 1.225,
+      "p99_change": [
+       -0.521972,
+       -0.551689,
+       -0.490285
+      ],
+      "p99_step": [
+       -0.521972,
+       -0.551689,
+       -0.490285
+      ]
+     },
+     "v1.0.0": {
+      "p50": [
+       1.032,
+       1.032,
+       1.032,
+       1.032,
+       1.032,
+       1.032,
+       1.032
+      ],
+      "p50_all": 1.032,
+      "p50_change": [
+       -0.540372,
+       -0.559126,
+       -0.520819
+      ],
+      "p50_step": [
+       -0.028997,
+       -0.098212,
+       0.045531
+      ],
+      "p99": [
+       1.164,
+       1.196,
+       1.181,
+       1.188,
+       1.176,
+       1.196,
+       1.196
+      ],
+      "p99_all": 1.185,
+      "p99_change": [
+       -0.531864,
+       -0.553684,
+       -0.508978
+      ],
+      "p99_step": [
+       -0.020694,
+       -0.095364,
+       0.060139
+      ]
+     }
+    }
+   },
+   "tests": {
+    "one process, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       13.657
+      ],
+      "p99": [
+       15.201
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       19.137
+      ],
+      "p99": [
+       22.769
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       16.273,
+       16.312,
+       16.377,
+       16.328,
+       16.928,
+       17.753,
+       19.785
+      ],
+      "p99": [
+       18.785,
+       18.945,
+       19.344,
+       19.417,
+       23.681,
+       27.177,
+       28.817
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       16.208,
+       16.281,
+       16.248,
+       16.368,
+       16.512,
+       16.608,
+       16.512
+      ],
+      "p99": [
+       19.064,
+       19.2,
+       18.889,
+       19.473,
+       19.345,
+       19.385,
+       19.409
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       16.969,
+       16.752,
+       17.185,
+       18.936,
+       37.161,
+       125.611,
+       652.251
+      ],
+      "p99": [
+       19.816,
+       19.257,
+       20.289,
+       23.033,
+       49.305,
+       149.78,
+       null
+      ]
+     }
+    },
+    "two processes, sleeping": {
+     "BM_Baseline_Futex": {
+      "p50": [
+       13.56
+      ],
+      "p99": [
+       15.472
+      ]
+     },
+     "BM_Baseline_UnixSocket": {
+      "p50": [
+       18.016
+      ],
+      "p99": [
+       20.161
+      ]
+     },
+     "BM_PingPong": {
+      "p50": [
+       25.064,
+       24.337,
+       23.432,
+       24.385,
+       26.385,
+       27.953,
+       30.889
+      ],
+      "p99": [
+       29.057,
+       28.089,
+       27.984,
+       29.465,
+       37.377,
+       38.777,
+       45.153
+      ]
+     },
+     "BM_PingPong_NoFill": {
+      "p50": [
+       23.729,
+       24.44,
+       24.216,
+       23.337,
+       24.241,
+       24.097,
+       24.496
+      ],
+      "p99": [
+       27.649,
+       29.113,
+       28.297,
+       28.233,
+       29.121,
+       28.313,
+       28.745
+      ]
+     },
+     "BM_PingPong_FullEcho": {
+      "p50": [
+       23.865,
+       24.649,
+       25.449,
+       26.777,
+       47.953,
+       138.388,
+       605.729
+      ],
+      "p99": [
+       28.657,
+       29.097,
+       29.481,
+       33.353,
+       61.018,
+       168.429,
+       null
+      ]
+     }
+    },
+    "two processes, polling": {
+     "BM_Baseline_Spin": {
+      "p50": [
+       0.288
+      ],
+      "p99": [
+       0.304
+      ]
+     }
+    }
+   }
   }
  ]
 }

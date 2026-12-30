@@ -16,11 +16,20 @@
 //      Master  -- ping on Topic_A -->  Reflector
 //      Master <-- pong on Topic_B --   Reflector
 //
-// The Master runs on the Google Benchmark thread. The Reflector has no thread of its own: it runs
-// entirely inside the mw::com receive handler of Topic_A, on mw::com's worker threads. Both can
-// live in one process
-// (--role=both, the default) or in two (--role=master / --role=reflector), which is the
-// configuration that actually crosses a process boundary.
+// Both sides can live in one process (--role=both, the default) or in two (--role=master /
+// --role=reflector), which is the configuration that actually crosses a process boundary.
+//
+// How a side learns that a message has arrived is a second choice, --reception=:
+//
+//   handler  (default) mw::com calls a receive handler. The Master runs on the Google Benchmark thread;
+//            the Reflector has no thread of its own, it runs entirely inside the handler, on a thread
+//            of mw::com. A side that sleeps has to be woken up through the kernel.
+//   polling  both sides call GetNewSamples() in a loop. No system call is left on the path, but each
+//            side keeps a CPU busy all the time.
+//
+// A third choice is the number of additional subscribers of Topic_A that receive every ping and
+// answer nothing: --listeners=N inside the Reflector's process, or --role=listener for each one in a
+// process of its own. It shows what fan-out costs the sender and the last subscriber in line.
 //
 // Three benchmarks are registered, because "echo the same data back" and "O(1)" cannot both hold:
 // mw::com cannot re-publish a received sample on another event, so echoing the bytes costs a memcpy.
@@ -35,6 +44,10 @@
 //                         Reflector memcpy()s all N bytes into its pong. This is the literal
 //                         "exact same data back" flow and is O(N) by construction - the linear part
 //                         is application memory bandwidth, not the middleware.
+//
+// The Reflector writes its own timestamps into the pong, so every round trip is also split into its
+// legs: ping, the Reflector's turnaround, pong. round_trip_report.h has the diagram.
+// ipc_baseline_bench.cpp runs the same exchange without mw::com, to show how much of it is the kernel.
 //
 // API usage follows score_communication v0.7.0 (S-CORE platform release v1.0.0).
 //
@@ -52,37 +65,41 @@
 //   5. Master::OnPong        how a result crosses from an mw::com thread to the benchmark thread
 //   6. RunPingPong           how Google Benchmark is told what to measure
 //   7. main()                start-up order, real-time preparations, shutdown
+//   8. latency_stats.h       percentiles, and when a sample is too small to have one
 //
 // Vocabulary used throughout:
 //   Skeleton  the providing side of a service (it "offers" and sends events). ara::com term.
 //   Proxy     the consuming side (it "finds" the service and subscribes to events).
 //   Event     a typed, one-way data channel of a service: here "ping" and "pong".
 //   Sample    one value sent on an event. In LoLa it is a slot in a shared-memory pool.
-//   RTT       round-trip time: ping out and pong back. One-way latency is estimated as RTT / 2.
+//   Leg       one direction of the exchange: the ping leg or the pong leg.
+//   RTT       round-trip time: ping out and pong back.
 
 // Learning note: the headers below fall into four groups.
+//   - src/benchmark: statistics, machine description and flags, shared with ipc_baseline_bench.cpp.
 //   - Google Benchmark: the measurement harness (iterations, statistics, JSON/CSV output).
 //   - score/mw/com: the middleware under test.
-//   - POSIX (<sys/mman.h>, <sys/resource.h>, <unistd.h>): mlockall(), getrlimit(), geteuid(),
-//     which the C++ standard library does not offer. They are used in LockMemory().
-//   - The C++ standard library for everything else. <atomic>, <mutex> and <condition_variable>
-//     are the thread-synchronisation tools; <chrono> is the clock.
+//   - The C++ standard library for everything else, plus one POSIX header, <semaphore.h>. <atomic>,
+//     <mutex> and <condition_variable> are the thread-synchronisation tools; <chrono> is the clock.
+
+#include "src/benchmark/command_line.h"
+#include "src/benchmark/linux_environment.h"
+#include "src/benchmark/round_trip_report.h"
 
 #include <benchmark/benchmark.h>
 
 #include "score/mw/com/runtime.h"
 #include "score/mw/com/types.h"
 
-#include <sys/mman.h>
-#include <sys/resource.h>
-#include <unistd.h>
+#include <score/assert.hpp>
+
+#include <semaphore.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
-#include <cmath>
 #include <condition_variable>
 #include <csignal>
 #include <cstddef>
@@ -92,7 +109,6 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
-#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -107,17 +123,15 @@
 namespace
 {
 
+using pingpong::Clock;
+using pingpong::FromNanoseconds;
+using pingpong::Reception;
+using pingpong::ToNanoseconds;
+
 // Learning note: this enables the literals 30s, 50ms, 2s used below. They produce typed
 // std::chrono durations, so the unit is part of the type and "2" can never be misread as
 // milliseconds when seconds were meant.
 using namespace std::chrono_literals;
-
-// steady_clock is CLOCK_MONOTONIC on Linux. high_resolution_clock is deliberately not used: in
-// libstdc++ it aliases system_clock, which can jump under NTP corrections.
-using Clock = std::chrono::steady_clock;
-// Learning note: steady_clock::now() costs about 20 ns on x86-64 Linux, because it reads the TSC
-// through the vDSO without a system call. That is small next to a ~10 µs round trip, but it is
-// one reason the clock is read only twice per iteration (send and receive).
 
 // Learning note: `constexpr` values are known at compile time. kMaxPayloadBytes in particular has
 // to be, because it sizes the std::array inside the payload type, and a type's size is fixed
@@ -133,6 +147,12 @@ constexpr std::size_t kMaxPayloadBytes{10U << 20U};
 // If readers could hold all of them, the sender's Allocate() would find no free slot and fail.
 // Keeping the per-subscriber limit (2) below the pool size leaves the sender room to work.
 constexpr std::size_t kMaxSamplesPerSubscription{2U};
+
+// Limits for additional subscribers. LoLa calls at most 5 receive handlers per event in one process
+// (kMaxReceiveHandlersPerEvent in message_passing_service_instance.h) and only logs an error for the
+// rest. The Reflector needs one of the five.
+constexpr int kMaxListenersInProcess{4};
+constexpr std::size_t kMaxSamplesPerListener{1U};
 
 constexpr auto kDiscoveryTimeout{30s};
 constexpr auto kDiscoveryPollInterval{50ms};
@@ -164,8 +184,11 @@ struct PingPongPayload
 {
     std::uint64_t sequence_id;
     std::uint64_t payload_size;
+    // Set by the Reflector in a pong, zero in a ping. Nanoseconds of steady_clock.
+    std::int64_t ping_received_ns;
+    std::int64_t pong_sent_ns;
     EchoMode echo_mode;
-    std::uint32_t reserved;
+    std::uint32_t reflector_cpu;
     std::array<std::uint8_t, kMaxPayloadBytes> data;
 };
 
@@ -180,8 +203,8 @@ struct PingPongPayload
 //     treated as raw bytes (what memcpy and shared memory do);
 //   - standard layout: the member order and padding follow fixed rules, so two processes
 //     compiled from this file agree on where every field lives.
-// The fields are also ordered from largest to smallest alignment (8, 8, 4, 4, then bytes), which
-// avoids hidden padding between them.
+// The fields are also ordered from largest to smallest alignment (8, 8, 8, 8, 4, 4, then bytes),
+// which avoids hidden padding between them.
 static_assert(std::is_trivially_copyable_v<PingPongPayload>, "payload is shared between processes as raw memory");
 static_assert(std::is_standard_layout_v<PingPongPayload>, "payload layout must be identical in both processes");
 
@@ -235,17 +258,44 @@ using TopicBProxy = score::mw::com::AsProxy<TopicBInterface>;
 // lock-free std::atomic is one of the few safe actions, so the handler only sets a flag and the
 // loops below check it. memory_order_relaxed is enough because the flag carries no other data
 // that would need to become visible together with it.
-std::atomic<bool> g_stop_requested{false};
-std::atomic<bool> g_benchmark_failed{false};
+std::atomic<bool> g_stop_requested{false};    // set by Ctrl+C or `kill`, ends every loop
+std::atomic<bool> g_benchmark_failed{false};  // makes the program return an error at the end
+sem_t g_stop_semaphore{};                     // wakes up WaitForStop()
 
 void HandleSignal(int /*signal*/)
 {
     g_stop_requested.store(true, std::memory_order_relaxed);
+    (void)::sem_post(&g_stop_semaphore);
 }
 
 bool StopRequested() noexcept
 {
     return g_stop_requested.load(std::memory_order_relaxed);
+}
+
+// Sleeps until SIGINT or SIGTERM arrives.
+//
+// Learning note: a loop of "check the flag, sleep 100 ms" would do the same job, but it wakes up ten
+// times per second on the very CPU that is being measured, and each time it can delay a message.
+// sem_post() is on the short list of functions that a signal handler may call.
+void WaitForStop() noexcept
+{
+    while (!StopRequested())
+    {
+        (void)::sem_wait(&g_stop_semaphore);
+    }
+}
+
+// S-CORE checks itself with assertions. When one fails, the program ends, by default without a word. This prints
+// which one it was. The program still ends right after.
+void ReportFailedAssertion(const score::cpp::handler_parameters& assertion)
+{
+    std::cerr << "S-CORE assertion failed: " << assertion.condition;
+    if (assertion.message != nullptr)
+    {
+        std::cerr << " (" << assertion.message << ')';
+    }
+    std::cerr << "\n  in " << assertion.function << ", " << assertion.file << ':' << assertion.line << std::endl;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -265,6 +315,7 @@ bool StopRequested() noexcept
 // Since score_communication v0.7.0, InstanceSpecifier::Create() only accepts a std::string rvalue,
 // so the string_view is turned into a temporary std::string first.
 
+// Creates the sending side of a topic and announces it. If that fails, it prints the reason and returns nullptr.
 template <typename SkeletonType>
 std::unique_ptr<SkeletonType> CreateAndOffer(const std::string_view specifier_name)
 {
@@ -298,8 +349,9 @@ std::unique_ptr<SkeletonType> CreateAndOffer(const std::string_view specifier_na
     return skeleton;
 }
 
-// Polls service discovery until the peer has offered the service, a signal arrives, or the
-// discovery timeout expires.
+// Creates the receiving side of a topic. The other side may still be starting, so this asks again and again until
+// the topic is there, a signal arrives or kDiscoveryTimeout is over. If it fails, it prints the reason and returns
+// nullptr.
 template <typename ProxyType>
 std::unique_ptr<ProxyType> FindAndCreate(const std::string_view specifier_name)
 {
@@ -348,6 +400,7 @@ class Reflector final
     Reflector(Reflector&&) = delete;
     Reflector& operator=(Reflector&&) = delete;
 
+    // In this order: no more notifications, no more pings, and only then no more Topic_B.
     ~Reflector()
     {
         if (ping_proxy_ != nullptr)
@@ -361,13 +414,16 @@ class Reflector final
         }
     }
 
+    // Creates Topic_B, so that the Master can find it.
     bool Offer()
     {
         pong_skeleton_ = CreateAndOffer<TopicBSkeleton>(kTopicBSpecifier);
         return pong_skeleton_ != nullptr;
     }
 
-    bool Connect()
+    // Finds Topic_A and subscribes to it. From then on the Reflector answers, either from the handler or, with
+    // polling, as long as somebody calls Poll().
+    bool Connect(const Reception reception)
     {
         ping_proxy_ = FindAndCreate<TopicAProxy>(kTopicASpecifier);
         if (ping_proxy_ == nullptr)
@@ -375,7 +431,9 @@ class Reflector final
             return false;
         }
 
-        // The handler is registered before subscribing so that no notification is missed.
+        // The handler is registered before subscribing so that no notification is missed. With polling
+        // there must be no handler at all: Send() skips the notification only when nobody has
+        // registered one.
         //
         // Learning note: event-driven reception. Instead of a thread that polls in a loop,
         // mw::com calls the handler when a new sample is published. The handler takes no
@@ -383,7 +441,8 @@ class Reflector final
         // The lambda is `noexcept` because an exception escaping into mw::com's worker thread
         // would terminate the program.
         auto& ping_event = ping_proxy_->ping_;
-        if (!ping_event.SetReceiveHandler([this]() noexcept { OnPing(); }).has_value())
+        if (reception == Reception::kHandler &&
+            !ping_event.SetReceiveHandler([this]() noexcept { OnPing(); }).has_value())
         {
             std::cerr << "Reflector: unable to set the receive handler on Topic_A\n";
             return false;
@@ -396,18 +455,36 @@ class Reflector final
         return true;
     }
 
+    // Answers pings from the calling thread until `stop` is set. Only for Reception::kPolling.
+    void Poll(const std::atomic<bool>& stop) noexcept
+    {
+        while (!stop.load(std::memory_order_relaxed))
+        {
+            AnswerNewPings();
+        }
+    }
+
+    // Pings that could not be answered. Anything but zero means that the results cannot be trusted.
     std::uint64_t FailedEchoes() const noexcept
     {
         return failed_echoes_.load(std::memory_order_relaxed);
     }
 
   private:
-    // mw::com dispatches receive handlers on a pool of two worker threads, so a second invocation
-    // can start while the first is still returning. Proxy events and skeleton events are not safe
-    // for concurrent use, hence the lock around everything the handler touches.
+    // Where this runs depends on the sender. In one process, mw::com calls receive handlers on a pool
+    // of two worker threads, so a second invocation can start while the first is still returning. From
+    // another process, the handler runs on the one thread that reads mw::com's socket. Proxy events and
+    // skeleton events are not safe for concurrent use, hence the lock around everything the handler
+    // touches.
     void OnPing() noexcept
     {
         const std::lock_guard<std::mutex> handler_lock{handler_mutex_};
+        AnswerNewPings();
+    }
+
+    // Fetches every ping that has arrived since the last call and answers it. mw::com calls the lambda once for each.
+    void AnswerNewPings() noexcept
+    {
         // Learning note: this is where zero-copy shows. SamplePtr is a read-only smart pointer
         // straight into the sender's shared-memory slot: no bytes were copied to deliver it,
         // whatever the payload size. While the SamplePtr exists the slot stays reserved for
@@ -418,8 +495,12 @@ class Reflector final
             kMaxSamplesPerSubscription);
     }
 
+    // Answers one ping: take a free slot of Topic_B, fill it in, send it.
     void Echo(const PingPongPayload& ping) noexcept
     {
+        // The ping leg ends here: the application holds the sample and can read it.
+        const auto ping_received = Clock::now();
+
         // Learning note: Allocate() reserves a free slot in Topic_B's shared-memory pool and
         // returns a writable pointer to it (SampleAllocateePtr). The pong is built in place, in
         // the memory the Master will read, so Send() later does not copy it either.
@@ -433,8 +514,9 @@ class Reflector final
         auto pong = std::move(allocation).value();
         pong->sequence_id = ping.sequence_id;
         pong->payload_size = ping.payload_size;
+        pong->ping_received_ns = ToNanoseconds(ping_received);
         pong->echo_mode = ping.echo_mode;
-        pong->reserved = 0U;
+        pong->reflector_cpu = pingpong::CurrentCpu();
         if (ping.echo_mode == EchoMode::kFullPayload)
         {
             // payload_size comes from shared memory, so it is clamped before it is used as a length.
@@ -442,6 +524,9 @@ class Reflector final
                 std::min<std::uint64_t>(ping.payload_size, std::uint64_t{kMaxPayloadBytes}));
             std::memcpy(pong->data.data(), ping.data.data(), size);
         }
+
+        // The pong leg starts here.
+        pong->pong_sent_ns = ToNanoseconds(Clock::now());
 
         // Learning note: Send() takes the pointer by value, so std::move hands the slot over to
         // the middleware. After this line `pong` is empty and the sender can no longer write to a
@@ -466,15 +551,117 @@ class Reflector final
 };
 
 // ---------------------------------------------------------------------------------------------
+// Listener: an additional subscriber of Topic_A. Reads the header of every ping, answers nothing.
+// ---------------------------------------------------------------------------------------------
+
+// Stands for the other programs that read the same data in a real system. What it costs the Master to serve them
+// shows in the round trip and in the send_call_* counters.
+class Listener final
+{
+  public:
+    Listener() = default;
+    Listener(const Listener&) = delete;
+    Listener& operator=(const Listener&) = delete;
+    Listener(Listener&&) = delete;
+    Listener& operator=(Listener&&) = delete;
+
+    ~Listener()
+    {
+        if (ping_proxy_ != nullptr)
+        {
+            (void)ping_proxy_->ping_.UnsetReceiveHandler();
+            ping_proxy_->ping_.Unsubscribe();
+        }
+    }
+
+    // Same as Reflector::Connect(), but it needs a manifest that allows more subscribers.
+    bool Connect(const Reception reception)
+    {
+        ping_proxy_ = FindAndCreate<TopicAProxy>(kTopicASpecifier);
+        if (ping_proxy_ == nullptr)
+        {
+            return false;
+        }
+        auto& ping_event = ping_proxy_->ping_;
+        if (reception == Reception::kHandler &&
+            !ping_event.SetReceiveHandler([this]() noexcept { OnPing(); }).has_value())
+        {
+            std::cerr << "Listener: unable to set the receive handler on Topic_A\n";
+            return false;
+        }
+        if (!ping_event.Subscribe(kMaxSamplesPerListener).has_value())
+        {
+            std::cerr << "Listener: unable to subscribe to Topic_A. The manifest needs a higher maxSubscribers and "
+                      << "numberOfSampleSlots, see etc/mw_com_config_fanout.json\n";
+            return false;
+        }
+        return true;
+    }
+
+    // Reads pings from the calling thread until a signal. Only for Reception::kPolling.
+    void Poll() noexcept
+    {
+        while (!StopRequested())
+        {
+            ReadNewPings();
+        }
+    }
+
+    // Pings that this listener has read.
+    std::uint64_t Received() const noexcept
+    {
+        return received_.load(std::memory_order_relaxed);
+    }
+
+    // Sequence numbers this listener never saw. An event is not a queue: the sender reuses the oldest
+    // free slot whether or not every subscriber has read it.
+    std::uint64_t Missed() const noexcept
+    {
+        return missed_.load(std::memory_order_relaxed);
+    }
+
+  private:
+    // The receive handler. It needs the lock for the same reason as Reflector::OnPing().
+    void OnPing() noexcept
+    {
+        const std::lock_guard<std::mutex> handler_lock{handler_mutex_};
+        ReadNewPings();
+    }
+
+    // Counts the new pings, and those in between that it never got to see.
+    void ReadNewPings() noexcept
+    {
+        (void)ping_proxy_->ping_.GetNewSamples(
+            [this](score::mw::com::SamplePtr<PingPongPayload> ping) noexcept {
+                if (last_sequence_id_ != 0U && ping->sequence_id > last_sequence_id_ + 1U)
+                {
+                    missed_.fetch_add(ping->sequence_id - last_sequence_id_ - 1U, std::memory_order_relaxed);
+                }
+                last_sequence_id_ = ping->sequence_id;
+                received_.fetch_add(1U, std::memory_order_relaxed);
+            },
+            kMaxSamplesPerListener);
+    }
+
+    std::unique_ptr<TopicAProxy> ping_proxy_;
+    std::mutex handler_mutex_;            // serialises OnPing()
+    std::uint64_t last_sequence_id_{0U};  // number of the last ping read, 0 before the first one
+    std::atomic<std::uint64_t> received_{0U};
+    std::atomic<std::uint64_t> missed_{0U};
+};
+
+// ---------------------------------------------------------------------------------------------
 // Master: publishes pings on Topic_A and measures until the matching pong arrives on Topic_B.
 // ---------------------------------------------------------------------------------------------
 
+// What RoundTrip() returns: the measured times, or the reason why there are none.
+//
 // Learning note: a plain struct with a nullable error message, not an exception or a
 // std::string. RoundTrip() runs inside the measured loop, where allocating memory would add
 // latency; string literals live in read-only memory and cost nothing to return.
 struct RoundTripResult
 {
-    std::chrono::nanoseconds round_trip{0};
+    pingpong::RoundTripRecord record{};
     const char* error{nullptr};  // nullptr on success
 };
 
@@ -500,14 +687,17 @@ class Master final
         }
     }
 
+    // Creates Topic_A, so that the Reflector and the listeners can find it.
     bool Offer()
     {
         ping_skeleton_ = CreateAndOffer<TopicASkeleton>(kTopicASpecifier);
         return ping_skeleton_ != nullptr;
     }
 
-    bool Connect()
+    // Finds Topic_B and subscribes to it.
+    bool Connect(const Reception reception)
     {
+        reception_ = reception;
         pong_proxy_ = FindAndCreate<TopicBProxy>(kTopicBSpecifier);
         if (pong_proxy_ == nullptr)
         {
@@ -515,7 +705,8 @@ class Master final
         }
 
         auto& pong_event = pong_proxy_->pong_;
-        if (!pong_event.SetReceiveHandler([this]() noexcept { OnPong(); }).has_value())
+        if (reception == Reception::kHandler &&
+            !pong_event.SetReceiveHandler([this]() noexcept { OnPong(); }).has_value())
         {
             std::cerr << "Master: unable to set the receive handler on Topic_B\n";
             return false;
@@ -561,18 +752,20 @@ class Master final
         auto allocation = ping_skeleton_->ping_.Allocate();
         if (!allocation.has_value())
         {
-            return {0ns, "Allocate() failed on Topic_A (no free sample slot)"};
+            return {{}, "Allocate() failed on Topic_A (no free sample slot)"};
         }
 
         auto ping = std::move(allocation).value();
         ping->sequence_id = sequence_id;
         ping->payload_size = payload_bytes;
+        ping->ping_received_ns = 0;
+        ping->pong_sent_ns = 0;
         ping->echo_mode = mode;
-        ping->reserved = 0U;
+        ping->reflector_cpu = 0U;
         if (fill_payload)
         {
             // Learning note: this is the O(N) part an application always pays: producing the
-            // data. At 10 MiB it is far bigger than the L2 cache (1 MiB per core on a Ryzen 7940HS),
+            // data. At 10 MiB it is far bigger than the L2 cache (1 MiB per core on a Neoverse N2),
             // so it also pushes other data out of the caches. That side effect is why
             // BM_PingPong_NoFill exists.
             std::memset(ping->data.data(), fill, payload_bytes);
@@ -581,12 +774,65 @@ class Master final
         // Learning note: the clock starts here, after the fill. Everything from this point to
         // the pong is middleware: publish, notify the reader, wake its thread, the Reflector's
         // work, and the same on the way back.
+        const auto sender_cpu = pingpong::CurrentCpu();
         const auto send_time = Clock::now();
         if (!ping_skeleton_->ping_.Send(std::move(ping)).has_value())
         {
-            return {0ns, "Send() failed on Topic_A"};
+            return {{}, "Send() failed on Topic_A"};
+        }
+        // How long the sender itself was held up. With several subscribers in other processes this grows,
+        // because Send() notifies them one after the other before it returns.
+        const auto send_returned = Clock::now();
+
+        const auto pong = (reception_ == Reception::kPolling) ? PollForPong(sequence_id, send_time + timeout)
+                                                              : SleepUntilPong(sequence_id, timeout);
+        if (!pong.has_value())
+        {
+            return {{}, "timed out waiting for the pong on Topic_B"};
+        }
+        if (!pong->intact)
+        {
+            return {{}, "pong payload does not match the ping payload"};
         }
 
+        const pingpong::RoundTripTimestamps times{
+            send_time, FromNanoseconds(pong->ping_received_ns), FromNanoseconds(pong->pong_sent_ns), pong->received_at};
+        if (!times.InOrder())
+        {
+            return {{}, "timestamps out of order: Master and Reflector do not read the same clock"};
+        }
+
+        // The O(1) benchmark times the transfer only. The full-echo benchmark also times the
+        // allocation and the O(N) fill, as the literal ping-pong flow prescribes.
+        pingpong::RoundTripRecord record{};
+        record.SetDurations(times, send_returned);
+        if (mode == EchoMode::kFullPayload)
+        {
+            record.round_trip += pingpong::Nanoseconds(send_time - allocate_time);
+        }
+        record.sender_cpu = sender_cpu;
+        record.reflector_cpu = static_cast<std::uint16_t>(pong->reflector_cpu);
+        record.receiver_cpu = pong->receiver_cpu;
+        return {record, nullptr};
+    }
+
+  private:
+    // What is kept of a pong. The pong itself lives in a slot that has to go back to mw::com quickly.
+    struct PongRecord
+    {
+        std::uint64_t sequence_id{0U};
+        Clock::time_point received_at{};
+        std::int64_t ping_received_ns{0};
+        std::int64_t pong_sent_ns{0};
+        std::uint32_t reflector_cpu{0U};
+        std::uint16_t receiver_cpu{0U};
+        bool intact{true};
+    };
+
+    // Reception::kHandler: waits until OnPong() has seen the pong.
+    std::optional<PongRecord> SleepUntilPong(const std::uint64_t sequence_id,
+                                             const std::chrono::nanoseconds timeout) noexcept
+    {
         // Learning note: the condition-variable pattern. wait_for() releases the mutex, sleeps
         // until notified (or until the timeout), then re-locks the mutex and checks the
         // predicate. The predicate is essential for two reasons:
@@ -600,50 +846,44 @@ class Master final
         const bool received = pong_received_.wait_for(lock, timeout, [this, sequence_id]() noexcept {
             return last_pong_.sequence_id == sequence_id;
         });
-        if (!received)
-        {
-            return {0ns, "timed out waiting for the pong on Topic_B"};
-        }
-        if (!last_pong_.intact)
-        {
-            return {0ns, "pong payload does not match the ping payload"};
-        }
-
-        // The O(1) benchmark times the transfer only. The full-echo benchmark also times the
-        // allocation and the O(N) fill, as the literal ping-pong flow prescribes.
-        const auto start_time = (mode == EchoMode::kFullPayload) ? allocate_time : send_time;
-        return {std::chrono::duration_cast<std::chrono::nanoseconds>(last_pong_.received_at - start_time), nullptr};
+        return received ? std::optional<PongRecord>{last_pong_} : std::nullopt;
     }
 
-  private:
-    struct PongRecord
+    // Reception::kPolling: looks for the pong until it is there. No other thread is involved.
+    std::optional<PongRecord> PollForPong(const std::uint64_t sequence_id, const Clock::time_point deadline) noexcept
     {
-        std::uint64_t sequence_id{0U};
-        Clock::time_point received_at{};
-        bool intact{true};
-    };
+        for (std::uint32_t attempts{1U};; ++attempts)
+        {
+            const auto newest = ReadNewestPong();
+            if (newest.has_value() && newest->sequence_id == sequence_id)
+            {
+                return newest;
+            }
+            // Reading the clock costs a good part of a poll, so it is done only now and then.
+            if (attempts % 1024U == 0U && Clock::now() > deadline)
+            {
+                return std::nullopt;
+            }
+        }
+    }
 
-    // Runs on an mw::com worker thread. The final timestamp is taken here, before the benchmark
+    // Runs on a thread of mw::com. The final timestamp is taken here, before the benchmark
     // thread is woken, so that the harness' own wake-up is not counted as IPC latency.
     //
-    // Two rules keep this correct, given that mw::com may run two invocations at once:
+    // Three rules keep this correct, given that mw::com may run two invocations at once:
     //  - handler_mutex_ serialises all access to the proxy event (it is not thread-safe);
     //  - the benchmark thread is woken only after GetNewSamples() has returned. Waking it from
-    //    inside the callback would let the next ping go out while this invocation is still reading.
+    //    inside the callback would let the next ping go out while this invocation is still reading;
+    //  - it is woken only after handler_mutex_ has been released. It may take over the CPU of this
+    //    thread at once, and the handler for the next pong would then wait for a lock whose owner is
+    //    not running. That wait of the harness for itself would be counted as latency.
     void OnPong() noexcept
     {
-        const std::lock_guard<std::mutex> handler_lock{handler_mutex_};
-        const auto received_at = Clock::now();
-
         std::optional<PongRecord> newest{};
-        (void)pong_proxy_->pong_.GetNewSamples(
-            [&newest, received_at](score::mw::com::SamplePtr<PingPongPayload> pong) noexcept {
-                if (!newest.has_value() || pong->sequence_id > newest->sequence_id)
-                {
-                    newest = PongRecord{pong->sequence_id, received_at, IsIntact(*pong)};
-                }
-            },
-            kMaxSamplesPerSubscription);
+        {
+            const std::lock_guard<std::mutex> handler_lock{handler_mutex_};
+            newest = ReadNewestPong();
+        }
         if (!newest.has_value())
         {
             return;  // an earlier invocation already consumed the sample
@@ -654,9 +894,35 @@ class Master final
         // into a locked mutex and sleep again ("hurry up and wait").
         {
             const std::lock_guard<std::mutex> lock{pong_mutex_};
-            last_pong_ = *newest;
+            if (newest->sequence_id > last_pong_.sequence_id)
+            {
+                last_pong_ = *newest;
+            }
         }
         pong_received_.notify_one();
+    }
+
+    // The pong leg ends when the callback runs: from then on the application holds the sample. That is
+    // the same point at which the Reflector ends the ping leg, and it exists in both reception modes.
+    std::optional<PongRecord> ReadNewestPong() noexcept
+    {
+        std::optional<PongRecord> newest{};
+        (void)pong_proxy_->pong_.GetNewSamples(
+            [&newest](score::mw::com::SamplePtr<PingPongPayload> pong) noexcept {
+                const auto received_at = Clock::now();
+                if (!newest.has_value() || pong->sequence_id > newest->sequence_id)
+                {
+                    newest = PongRecord{pong->sequence_id,
+                                        received_at,
+                                        pong->ping_received_ns,
+                                        pong->pong_sent_ns,
+                                        pong->reflector_cpu,
+                                        pingpong::CurrentCpu(),
+                                        IsIntact(*pong)};
+                }
+            },
+            kMaxSamplesPerSubscription);
+        return newest;
     }
 
     // Spot check of the first and last byte, so that the check itself stays O(1).
@@ -678,9 +944,11 @@ class Master final
     std::unique_ptr<TopicASkeleton> ping_skeleton_;
     std::unique_ptr<TopicBProxy> pong_proxy_;
 
+    Reception reception_{Reception::kHandler};
     std::uint64_t last_sequence_id_{0U};  // benchmark thread only
 
-    std::mutex handler_mutex_;  // serialises OnPong(), see there. Lock order: handler_mutex_, then pong_mutex_.
+    // The rest is used with Reception::kHandler only.
+    std::mutex handler_mutex_;  // guards pong_proxy_ against overlapping calls of OnPong()
     std::mutex pong_mutex_;
     std::condition_variable pong_received_;
     PongRecord last_pong_{};  // guarded by pong_mutex_
@@ -690,72 +958,26 @@ class Master final
 Master* g_master{nullptr};
 
 // ---------------------------------------------------------------------------------------------
-// Statistics
-// ---------------------------------------------------------------------------------------------
-
-struct LatencyStats
-{
-    double min{0.0};
-    double mean{0.0};
-    double p50{0.0};
-    double p99{0.0};
-    double p999{0.0};
-    double max{0.0};
-    double stddev{0.0};
-};
-
-// Learning note: why percentiles and not just the mean? Latency distributions are not
-// symmetric: most samples sit near the minimum and a few are much slower (a page fault, an
-// interrupt, a preemption). The mean hides those outliers; p99 and p99.9 show them. Real-time
-// systems are judged by the worst case, so max and p99.9 matter more than the average.
-// p50 (the median) is the "typical" value and is robust against outliers.
-//
-// The standard deviation below is the population form (divide by N), which is fine for the
-// thousands of samples a run collects.
-//
-// Sorts `samples` in place. Precondition: !samples.empty().
-LatencyStats Summarise(std::vector<double>& samples)
-{
-    std::sort(samples.begin(), samples.end());
-
-    const auto count = samples.size();
-    const auto percentile = [&samples, count](const double quantile) {
-        // Nearest-rank method.
-        const auto rank = static_cast<std::size_t>(std::ceil(quantile * static_cast<double>(count)));
-        return samples[std::clamp<std::size_t>(rank, 1U, count) - 1U];
-    };
-
-    LatencyStats stats{};
-    stats.min = samples.front();
-    stats.max = samples.back();
-    stats.mean = std::accumulate(samples.cbegin(), samples.cend(), 0.0) / static_cast<double>(count);
-    stats.p50 = percentile(0.50);
-    stats.p99 = percentile(0.99);
-    stats.p999 = percentile(0.999);
-
-    const auto squared_deviations =
-        std::accumulate(samples.cbegin(), samples.cend(), 0.0, [mean = stats.mean](const double sum, const double v) {
-            return sum + ((v - mean) * (v - mean));
-        });
-    stats.stddev = std::sqrt(squared_deviations / static_cast<double>(count));
-    return stats;
-}
-
-// ---------------------------------------------------------------------------------------------
 // Benchmarks
 // ---------------------------------------------------------------------------------------------
 
+// Gives up on this benchmark. The message appears in the output, and the program returns an error at the end.
 void Fail(benchmark::State& state, const char* const message)
 {
     g_benchmark_failed.store(true, std::memory_order_relaxed);
     state.SkipWithError(message);
 }
 
-// fill_payload must be true for EchoMode::kFullPayload: the integrity check relies on the fill.
+// The loop behind all three benchmarks. They differ in who touches the payload:
+//
+//   mode          kHeaderOnly: the Reflector answers with a header. kFullPayload: it copies all bytes back.
+//   fill_payload  whether the Master writes the payload before it sends the ping. Must be true for
+//                 kFullPayload, because the check of the answer relies on it.
 void RunPingPong(benchmark::State& state, const EchoMode mode, const bool fill_payload)
 {
     const auto payload_bytes = static_cast<std::size_t>(state.range(0));
 
+    // Things that would make the measurement impossible or wrong.
     if (g_master == nullptr)
     {
         Fail(state, "master is not initialised");
@@ -767,9 +989,12 @@ void RunPingPong(benchmark::State& state, const EchoMode mode, const bool fill_p
         return;
     }
 
-    // Reserved up front so that recording a sample never allocates inside the measured loop.
-    std::vector<double> one_way_ns;
-    one_way_ns.reserve(static_cast<std::size_t>(state.max_iterations));
+    if (state.max_iterations > pingpong::RoundTripRecorder::kMaxRoundTrips)
+    {
+        Fail(state, "too many round trips to record, use a shorter --benchmark_min_time");
+        return;
+    }
+    pingpong::RoundTripRecorder recorder{state.max_iterations};
 
     // Learning note: `for (auto _ : state)` is Google Benchmark's measured loop. The library
     // decides how many iterations to run: it keeps going until the results are statistically
@@ -793,35 +1018,16 @@ void RunPingPong(benchmark::State& state, const EchoMode mode, const bool fill_p
         }
 
         // Manual timing: the reported time is the round-trip time itself, not the loop body.
-        state.SetIterationTime(std::chrono::duration<double>(result.round_trip).count());
-        one_way_ns.push_back(static_cast<double>(result.round_trip.count()) / 2.0);
+        const std::chrono::nanoseconds round_trip{result.record.round_trip};
+        state.SetIterationTime(std::chrono::duration<double>(round_trip).count());
+        recorder.Add(result.record);
     }
-    const std::chrono::duration<double> wall_elapsed = Clock::now() - wall_start;
-
-    if (one_way_ns.empty())
-    {
-        return;
-    }
-
-    const auto round_trips = static_cast<double>(one_way_ns.size());
-    const auto stats = Summarise(one_way_ns);
+    recorder.Report(state, payload_bytes, Clock::now() - wall_start);
 
     // Google Benchmark derives items_per_second / bytes_per_second from the summed round-trip time.
     state.SetItemsProcessed(state.iterations());
     state.SetBytesProcessed(state.iterations() * static_cast<std::int64_t>(payload_bytes));
     state.SetComplexityN(static_cast<std::int64_t>(payload_bytes));
-
-    state.counters["payload_bytes"] = static_cast<double>(payload_bytes);
-    state.counters["oneway_min_ns"] = stats.min;
-    state.counters["oneway_mean_ns"] = stats.mean;
-    state.counters["oneway_p50_ns"] = stats.p50;
-    state.counters["oneway_p99_ns"] = stats.p99;
-    state.counters["oneway_p999_ns"] = stats.p999;
-    state.counters["oneway_max_ns"] = stats.max;
-    state.counters["jitter_stddev_ns"] = stats.stddev;
-    state.counters["jitter_peak_to_peak_ns"] = stats.max - stats.min;
-    // Closed-loop rate including everything outside the timed region (payload fill, wake-up).
-    state.counters["wall_round_trips_per_sec"] = round_trips / wall_elapsed.count();
 }
 
 // Zero-copy transfer right after the payload was produced. The fill itself is not timed.
@@ -887,30 +1093,63 @@ BENCHMARK(BM_PingPong_FullEcho)
 // Command line
 // ---------------------------------------------------------------------------------------------
 
+// What this process does.
 enum class Role
 {
-    kBoth,
-    kMaster,
-    kReflector,
+    kBoth,       // Master and Reflector together, in one process
+    kMaster,     // sends pings and measures
+    kReflector,  // answers pings
+    kListener,   // reads pings and answers nothing
 };
 
+// The command line. PrintUsage() explains the flags.
 struct Options
 {
     Role role{Role::kBoth};
+    Reception reception{Reception::kHandler};
+    int listeners{0};                           // additional subscribers in the Reflector's process
+    std::optional<pingpong::CorePair> cores{};  // only for two polling threads in one process
     std::string manifest{"src/benchmark/etc/mw_com_config.json"};
-    std::vector<char*> benchmark_args;  // everything that is left for Google Benchmark
-    bool valid{true};
+    std::vector<char*> benchmark_args{};  // everything that is left for Google Benchmark
 };
 
 void PrintUsage(const char* const program)
 {
-    std::cerr << "Usage: " << program << " [--role=both|master|reflector]"
-              << " [--service_instance_manifest=<mw_com_config.json>] [Google Benchmark flags]\n";
+    std::cerr
+        << "Usage: " << program << " [options] [Google Benchmark flags]\n"
+        << "  --role=both|master|reflector|listener   which side(s) this process plays (default: both)\n"
+        << "  --reception=handler|polling             sleep until notified, or keep looking (default: handler)\n"
+        << "  --listeners=N                           N more subscribers in the Reflector's process, 0 to "
+        << kMaxListenersInProcess << "\n"
+        << "  --cores=<master>,<reflector>            pin the two polling threads of one process\n"
+        << "  --service_instance_manifest=<file>      mw_com_config.json\n";
 }
 
-Options ParseOptions(const int argc, char** const argv)
+std::optional<Role> ParseRole(const std::string_view text)
 {
-    constexpr std::string_view kRoleFlag{"--role="};
+    if (text == "both")
+    {
+        return Role::kBoth;
+    }
+    if (text == "master")
+    {
+        return Role::kMaster;
+    }
+    if (text == "reflector")
+    {
+        return Role::kReflector;
+    }
+    if (text == "listener")
+    {
+        return Role::kListener;
+    }
+    return std::nullopt;
+}
+
+// Picks out the flags of this program and leaves all others to Google Benchmark, which reports the ones that it does
+// not know either. If the command line makes no sense, it explains the first problem on stderr and returns nothing.
+std::optional<Options> ParseOptions(const int argc, char** const argv)
+{
     constexpr std::string_view kManifestFlag{"--service_instance_manifest"};
 
     Options options{};
@@ -919,98 +1158,137 @@ Options ParseOptions(const int argc, char** const argv)
     for (int index = 1; index < argc; ++index)
     {
         const std::string_view argument{argv[index]};
-        if (argument.substr(0U, kRoleFlag.size()) == kRoleFlag)
+        bool valid{true};
+        if (const auto role_text = pingpong::FlagValue(argument, "--role"))
         {
-            const auto role = argument.substr(kRoleFlag.size());
-            if (role == "both")
-            {
-                options.role = Role::kBoth;
-            }
-            else if (role == "master")
-            {
-                options.role = Role::kMaster;
-            }
-            else if (role == "reflector")
-            {
-                options.role = Role::kReflector;
-            }
-            else
-            {
-                std::cerr << "Unknown role '" << role << "'\n";
-                options.valid = false;
-            }
+            const auto role = ParseRole(*role_text);
+            valid = role.has_value();
+            options.role = role.value_or(Role::kBoth);
+        }
+        else if (const auto reception_text = pingpong::FlagValue(argument, "--reception"))
+        {
+            const auto reception = pingpong::ParseReception(*reception_text);
+            valid = reception.has_value();
+            options.reception = reception.value_or(Reception::kHandler);
+        }
+        else if (const auto listeners_text = pingpong::FlagValue(argument, "--listeners"))
+        {
+            const auto listeners = pingpong::ParseNumber(*listeners_text);
+            valid = listeners.has_value() && *listeners <= kMaxListenersInProcess;
+            options.listeners = listeners.value_or(0);
+        }
+        else if (const auto cores_text = pingpong::FlagValue(argument, "--cores"))
+        {
+            options.cores = pingpong::ParseCores(*cores_text);
+            valid = options.cores.has_value();
+        }
+        else if (const auto manifest_text = pingpong::FlagValue(argument, kManifestFlag))
+        {
+            options.manifest = std::string{*manifest_text};
         }
         else if (argument == kManifestFlag)
         {
-            if (index + 1 < argc)
+            valid = (index + 1 < argc);
+            if (valid)
             {
                 options.manifest = argv[++index];
             }
-            else
-            {
-                std::cerr << kManifestFlag << " requires a path\n";
-                options.valid = false;
-            }
-        }
-        else if (argument.substr(0U, kManifestFlag.size() + 1U) == std::string{kManifestFlag} + "=")
-        {
-            options.manifest = std::string{argument.substr(kManifestFlag.size() + 1U)};
         }
         else
         {
             options.benchmark_args.push_back(argv[index]);
         }
+        if (!valid)
+        {
+            std::cerr << "Invalid argument '" << argument << "'\n";
+            return std::nullopt;
+        }
+    }
+
+    // Every flag is fine on its own. These are combinations that would not do what one expects.
+    const bool polling = options.reception == Reception::kPolling;
+    if (options.listeners > 0 && options.role != Role::kBoth && options.role != Role::kReflector)
+    {
+        std::cerr << "--listeners adds subscribers to the Reflector's process, so it needs --role=both or reflector\n";
+        return std::nullopt;
+    }
+    if (options.listeners > 0 && polling)
+    {
+        std::cerr << "A polling listener needs a CPU of its own: start it with --role=listener\n";
+        return std::nullopt;
+    }
+    if (options.cores.has_value() && !(polling && options.role == Role::kBoth))
+    {
+        std::cerr << "--cores pins the two polling threads, so it needs --role=both and --reception=polling. "
+                  << "Otherwise use taskset\n";
+        return std::nullopt;
     }
     return options;
 }
 
-// Keeps page faults out of the measurement.
-//
-// Learning note: Linux maps memory lazily. A freshly allocated page is only backed by RAM when it
-// is first touched, and that first touch costs a page fault of a microsecond or more. The kernel
-// may also swap pages out later. mlockall(MCL_CURRENT | MCL_FUTURE) pins all current and future
-// pages in RAM, a standard step in real-time applications.
-//
-// Only attempted when the lock cannot run into RLIMIT_MEMLOCK (root, or an unlimited limit). With a
-// finite limit mlockall(MCL_FUTURE) may succeed while the process is still small and then make the
-// later shared-memory mappings and thread stacks fail, which is far worse than a few page faults.
-void LockMemory()
+// The Reflector's thread for --role=both --reception=polling. Stops and joins on destruction, so that
+// no early return can leave the thread running while the Reflector is destroyed.
+class PollingThread final
 {
-    struct rlimit limit
+  public:
+    PollingThread() = default;
+    PollingThread(const PollingThread&) = delete;
+    PollingThread& operator=(const PollingThread&) = delete;
+    PollingThread(PollingThread&&) = delete;
+    PollingThread& operator=(PollingThread&&) = delete;
+
+    ~PollingThread()
     {
-    };
-    const bool unlimited = (::getrlimit(RLIMIT_MEMLOCK, &limit) == 0) && (limit.rlim_cur == RLIM_INFINITY);
-    if (!unlimited && ::geteuid() != 0)
-    {
-        std::cerr << "note: memory is not locked (not root and RLIMIT_MEMLOCK is finite). "
-                  << "Page faults may show up as latency outliers.\n";
-        return;
+        Stop();
     }
-    if (::mlockall(MCL_CURRENT | MCL_FUTURE) != 0)
+
+    void Start(Reflector& reflector, const std::optional<pingpong::CorePair>& cores)
     {
-        std::cerr << "warning: mlockall() failed (" << std::strerror(errno)
-                  << "). Page faults may show up as latency outliers.\n";
+        thread_ = std::thread{[this, &reflector, cores]() {
+            if (!cores.has_value() || pingpong::PinThisThread(cores->reflector))
+            {
+                reflector.Poll(stop_);
+            }
+        }};
     }
-}
+
+    void Stop()
+    {
+        stop_.store(true, std::memory_order_relaxed);
+        if (thread_.joinable())
+        {
+            thread_.join();
+        }
+    }
+
+  private:
+    std::atomic<bool> stop_{false};
+    std::thread thread_;
+};
 
 }  // namespace
 
 int main(int argc, char** argv)
 {
-    auto options = ParseOptions(argc, argv);
-    if (!options.valid)
+    // --- 1. Command line, signals, memory, runtime of mw::com ---
+    auto parsed = ParseOptions(argc, argv);
+    if (!parsed.has_value())
     {
         PrintUsage(argv[0]);
         return EXIT_FAILURE;
     }
+    auto& options = *parsed;
 
     // Learning note: SIGINT is Ctrl+C, SIGTERM is what `kill` and the run script send. Handling
-    // them lets the loops stop cleanly, so the destructors run and the shared-memory files in
-    // /dev/shm are removed instead of being left behind.
+    // them lets the loops stop cleanly, so the destructors run: handlers are unset, subscriptions
+    // end and the services are no longer offered. Some files can still stay in /dev/shm. That is
+    // LoLa's crash recovery at work, not a leak, see docs/05-lola-internals.md.
+    (void)::sem_init(&g_stop_semaphore, 0, 0U);
     std::signal(SIGINT, HandleSignal);
     std::signal(SIGTERM, HandleSignal);
 
-    LockMemory();
+    score::cpp::set_assertion_handler(ReportFailedAssertion);
+    pingpong::LockMemory();
 
     // Learning note: the runtime must be initialised before any skeleton or proxy is created. It
     // reads the manifest and starts mw::com's internal threads, including the worker threads
@@ -1022,6 +1300,29 @@ int main(int argc, char** argv)
     score::mw::com::runtime::InitializeRuntime(
         score::mw::com::runtime::RuntimeConfiguration{score::filesystem::Path{options.manifest}});
 
+    // --- 2. A listener process: read pings until a signal arrives ---
+    if (options.role == Role::kListener)
+    {
+        Listener listener{};
+        if (!listener.Connect(options.reception))
+        {
+            return EXIT_FAILURE;
+        }
+        std::cout << "Listener ready. Waiting for SIGINT/SIGTERM..." << std::endl;
+        if (options.reception == Reception::kPolling)
+        {
+            listener.Poll();
+        }
+        else
+        {
+            WaitForStop();
+        }
+        std::cout << "Listener stopped, received " << listener.Received() << ", missed " << listener.Missed()
+                  << std::endl;
+        return EXIT_SUCCESS;
+    }
+
+    // --- 3. Create the two sides that this process plays, and connect them ---
     const bool run_master = options.role != Role::kReflector;
     const bool run_reflector = options.role != Role::kMaster;
 
@@ -1034,20 +1335,54 @@ int main(int argc, char** argv)
     {
         return EXIT_FAILURE;
     }
-    if ((reflector != nullptr && !reflector->Connect()) || (master != nullptr && !master->Connect()))
+    // The listeners connect before the Reflector. mw::com calls the handlers of one process in the
+    // order in which they were registered, so the Reflector is served last and the round trip shows
+    // what the last subscriber in line has to wait for.
+    std::vector<std::unique_ptr<Listener>> listeners{};
+    for (int count = 0; count < options.listeners; ++count)
+    {
+        listeners.push_back(std::make_unique<Listener>());
+        if (!listeners.back()->Connect(options.reception))
+        {
+            return EXIT_FAILURE;
+        }
+    }
+    if ((reflector != nullptr && !reflector->Connect(options.reception)) ||
+        (master != nullptr && !master->Connect(options.reception)))
     {
         return EXIT_FAILURE;
     }
 
+    // --- 4. A Reflector process: answer pings until a signal arrives ---
     if (master == nullptr)
     {
         std::cout << "Reflector ready. Waiting for SIGINT/SIGTERM..." << std::endl;
-        while (!StopRequested())
+        if (options.reception == Reception::kPolling)
         {
-            std::this_thread::sleep_for(100ms);
+            reflector->Poll(g_stop_requested);
         }
-        std::cout << "Reflector stopped, failed echoes: " << reflector->FailedEchoes() << std::endl;
-        return EXIT_SUCCESS;
+        else
+        {
+            WaitForStop();
+        }
+        const auto failed_echoes = reflector->FailedEchoes();
+        std::cout << "Reflector stopped, failed echoes: " << failed_echoes << std::endl;
+        return (failed_echoes == 0U) ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+
+    // --- 5. From here on this process is the Master, alone or with the Reflector next to it ---
+    //
+    // In one process with polling, the Reflector needs a thread of its own next to the benchmark
+    // thread. Both spin without ever sleeping, so each must have a CPU to itself. The scheduler may
+    // not see to that (docs/04), hence the explicit pinning.
+    PollingThread polling_thread{};
+    if (reflector != nullptr && options.reception == Reception::kPolling)
+    {
+        if (options.cores.has_value() && !pingpong::PinThisThread(options.cores->master))
+        {
+            return EXIT_FAILURE;
+        }
+        polling_thread.Start(*reflector, options.cores);
     }
 
     if (!master->Handshake())
@@ -1055,6 +1390,10 @@ int main(int argc, char** argv)
         return EXIT_FAILURE;
     }
 
+    // --- 6. Hand over to Google Benchmark ---
+    //
+    // It gets an argc and argv of its own, with the flags that ParseOptions() has left over. argv ends with a
+    // null pointer by convention.
     auto benchmark_argc = static_cast<int>(options.benchmark_args.size());
     options.benchmark_args.push_back(nullptr);
     benchmark::Initialize(&benchmark_argc, options.benchmark_args.data());
@@ -1064,9 +1403,13 @@ int main(int argc, char** argv)
         return EXIT_FAILURE;
     }
 
+    // Goes into the "context" block at the top of the result file.
     benchmark::AddCustomContext("transport", "score::mw::com (LoLa shared memory)");
-    benchmark::AddCustomContext("topology", options.role == Role::kBoth ? "single process" : "two processes");
+    benchmark::AddCustomContext("topology", options.role == Role::kBoth ? "one process" : "two processes");
+    benchmark::AddCustomContext("reception", pingpong::Name(options.reception));
+    benchmark::AddCustomContext("listeners_in_process", std::to_string(options.listeners));
     benchmark::AddCustomContext("slot_capacity_bytes", std::to_string(kMaxPayloadBytes));
+    pingpong::AddEnvironmentContext();
 
     // Learning note: BENCHMARK functions are plain functions without parameters for our objects,
     // so they reach the Master through this global. It is a raw, non-owning pointer:
@@ -1075,7 +1418,9 @@ int main(int argc, char** argv)
     benchmark::RunSpecifiedBenchmarks();
     benchmark::Shutdown();
     g_master = nullptr;
+    polling_thread.Stop();
 
+    // --- 7. The exit status tells run_benchmark.sh whether the results are good ---
     if (reflector != nullptr && reflector->FailedEchoes() != 0U)
     {
         std::cerr << "Reflector failed to echo " << reflector->FailedEchoes() << " ping(s)\n";

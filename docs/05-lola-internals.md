@@ -67,6 +67,20 @@ Structures in shared memory are reached through offset pointers (next section), 
 arithmetic on every access. To keep that off the hot path, skeletons and proxies resolve them once,
 when the service is offered or the proxy is created, into "local views" with ordinary pointers.
 
+Local views are not in 0.1.1, and most of the speed-up since then seems to come from them. A `perf` profile of the
+benchmark with polling, which leaves only the data path, shows where the time went:
+
+| `score_communication` | S-CORE | Time in offset-pointer functions | Time in local-view classes |
+|---|---|---|---|
+| 0.1.1 | v0.5.0-alpha | 47 % | – |
+| 0.6.0 | v0.10.0 | 2 % | 38 % |
+| 0.7.0 | v1.0.0 | 0 % | 42 % |
+
+(The profile was taken on x86-64. It shows shares, not times.) The published run on ARM64 fits: from v0.5.0-alpha to v1.0.0 a round trip got
+1.2 µs shorter in two processes, no matter whether they poll or sleep, and 1.6 µs shorter in one process. So the data path got
+faster, and the wake-up did not.
+[06](06-comparing-releases.md#finding-out-where-a-difference-comes-from) compares the configurations.
+
 ### It is not a queue
 
 The provider reuses the oldest slot that nobody holds. A proxy that reads too slowly loses samples; it
@@ -84,20 +98,34 @@ variable in shared memory (a `futex` call on both sides, and hard to scale to ma
 message channel of the operating system, and picks the channel
 (`dependability/lola_binding_component_design.md`):
 
-| Version | Linux | QNX |
-|---|---|---|
-| 0.1.1 | POSIX message queues (`score/mw/com/message_passing/mqueue`) | resource manager |
-| 0.6.0, 0.7.0 | Unix domain sockets (`score/message_passing/unix_domain`) | QNX dispatch (native message passing) |
+| Linux | QNX |
+|---|---|
+| Unix domain sockets (`score/message_passing/unix_domain`) | QNX dispatch (`score/message_passing/qnx_dispatch`) |
 
-Each process sends all its LoLa messages over one channel (two with ASIL-B), and the
-`MessagePassingFacade` merges duplicates: if two proxies in one process wait for the same event, the
-provider is asked to notify that process only once. Inside a single process there is no IPC at all:
-the notification is a local call on mw::com's pool of two worker threads.
+This has not changed from 0.1.1 to 0.7.0. (0.1.1 also opens a POSIX message queue per process, which is easy to
+mistake for the notification channel. In a system-call trace all notifications went through `sendmsg()`, and the only
+message on the queue was the one that stops the reader at shutdown.)
+
+One notification between two processes costs these system calls, as seen with `strace`:
+
+1. The sender calls `sendmsg()` once: 1 byte type, 2 bytes size, 9 bytes that name the event. It does so
+   inside `Send()`, on the application's thread, for one process after the other in the order of their
+   process ids.
+2. In each receiving process a single thread wakes up from `poll()`, calls `recvmsg()` twice (header,
+   body) and then runs the receive handlers itself.
+
+Each process sends all its LoLa messages over one channel (two with ASIL-B), and duplicates are merged: if
+two proxies in one process wait for the same event, the provider is asked to notify that process only
+once. A process can have at most five receive handlers for one event (`kMaxReceiveHandlersPerEvent`). The
+rest is not called, only an error is logged.
+
+Inside a single process there is no IPC at all. `Send()` puts a task into the queue of mw::com's pool of two
+worker threads, and one of them calls the handlers in the order in which they were registered. Since 0.6.0
+`Send()` skips all of this if nobody has registered a handler, for example because every subscriber polls.
 
 This is what the benchmark really measures. With the payload out of the picture, a round trip of
-`BM_PingPong_NoFill` is a few atomic operations, a notification and a thread wake-up, twice. The gap
-between one process (6.6 µs) and two (13.5 µs) in the [2026-11-11 run](results-log.md) is the
-cross-process channel, which at 0.1.1 was a POSIX message queue.
+`BM_PingPong_NoFill` is a few atomic operations and one or two thread wake-ups: two between processes, but
+only one inside a process ([03](03-benchmark-design.md), section 14).
 
 ## A different address in every process
 
@@ -170,6 +198,10 @@ All at `score_communication` v0.7.0:
   slots, status words, the lock-free algorithms, mixed criticality, shared-memory layout, local views
 - [lola_binding_component_design.md](https://github.com/eclipse-score/communication/blob/v0.7.0/score/mw/com/impl/bindings/lola/dependability/lola_binding_component_design.md):
   why notifications use a separate channel
+- [unix_domain_engine.cpp](https://github.com/eclipse-score/communication/blob/v0.7.0/score/message_passing/unix_domain/unix_domain_engine.cpp)
+  and [message_passing_service_instance.cpp](https://github.com/eclipse-score/communication/blob/v0.7.0/score/mw/com/impl/bindings/lola/messaging/message_passing_service_instance.cpp):
+  the system calls of a notification, who calls the handlers and in which order. For 0.1.1,
+  [runtime.cpp](https://github.com/eclipse-score/communication/blob/v0.1.1/score/mw/com/impl/bindings/lola/runtime.cpp)
 - [message_passing_service_unit_design.md](https://github.com/eclipse-score/communication/blob/v0.7.0/score/mw/com/impl/bindings/lola/messaging/dependability/message_passing_service_unit_design.md):
   one channel per process, merged notifications
 - [partial_restart/README.md](https://github.com/eclipse-score/communication/blob/v0.7.0/score/mw/com/impl/bindings/lola/dependability/partial_restart/README.md)

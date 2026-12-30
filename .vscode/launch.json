@@ -3,7 +3,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug benchmark (single process, 64 B only)",
+            "name": "Debug benchmark (one process, 64 B only)",
             "type": "cppdbg",
             "request": "launch",
             "preLaunchTask": "bazel: build (dbg)",

@@ -1,0 +1,105 @@
+# *******************************************************************************
+# Copyright (c) 2026 Contributors to the Eclipse Foundation
+#
+# See the NOTICE file(s) distributed with this work for additional
+# information regarding copyright ownership.
+#
+# This program and the accompanying materials are made available under the
+# terms of the Apache License Version 2.0 which is available at
+# https://www.apache.org/licenses/LICENSE-2.0
+#
+# SPDX-License-Identifier: Apache-2.0
+# *******************************************************************************
+
+# Measures on GitHub's ARM64 machines. All published results come from this workflow: the same script on machines with
+# the same processor, every time. docs/06-comparing-releases.md explains the method and how to publish a run.
+
+name: measure
+on:
+  # It takes half an hour, so it does not run by itself. Start it from the Actions page, or give a pull request the
+  # label "measure".
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The processor that all published results come from: the Arm Neoverse N2. Most of GitHub's ARM64 machines have it.
+  # Some have a newer one, and GitHub does not let you choose. Those are not measured, because their times are
+  # different. This is the number that Linux shows as "CPU part" in /proc/cpuinfo.
+  REFERENCE_CPU_PART: "0xd49"
+
+jobs:
+  measure:
+    # "labeled" is reported for every label, also for others than ours.
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure'
+    name: machine ${{ matrix.machine }}
+    strategy:
+      # If one machine fails, the results of the others are still good.
+      fail-fast: false
+      matrix:
+        # Several machines do the same work side by side. What one machine shows may be a quirk of that machine, what
+        # all of them show is not. At least three are needed. Six, because one or two may have another processor.
+        machine: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - name: Does this machine have the reference processor?
+        id: cpu
+        run: |
+          lscpu
+          part="$(awk '/^CPU part/ { print $4; exit }' /proc/cpuinfo)"
+          if [[ "${part}" == "${REFERENCE_CPU_PART}" ]]; then
+            echo "reference=yes" >> "${GITHUB_OUTPUT}"
+          else
+            echo "::notice::Not measured. This processor is ${part}, the reference is ${REFERENCE_CPU_PART}."
+          fi
+
+      # With the whole history, because the older releases are commits of this repository. For a pull request GitHub
+      # would check out a temporary merge commit, which nobody could find later. The results name their commit, so it
+      # has to be a real one.
+      - name: Checkout repository
+        if: steps.cpu.outputs.reference
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      # v0.5.0-alpha links an x86-64 libacl on every machine. This makes it use the one of the system.
+      - name: Use the system's libacl for v0.5.0-alpha
+        if: steps.cpu.outputs.reference
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --yes --quiet libacl1-dev
+          echo "common --override_repository=score_baselibs++_repo_rules+acl-deb=${PWD}/tools/system_acl" \
+            >> user.bazelrc
+
+      - name: Measure
+        if: steps.cpu.outputs.reference
+        run: |
+          tools/measure.sh results
+          { echo "## Machine ${{ matrix.machine }}"; cat results/tables.md; } >> "${GITHUB_STEP_SUMMARY}"
+
+      # always(): if the measurement fails, its log is what one needs. It is in there as well.
+      - name: Upload the results
+        if: always() && steps.cpu.outputs.reference
+        uses: actions/upload-artifact@v7
+        with:
+          name: machine-${{ matrix.machine }}
+          path: results/
+          if-no-files-found: ignore
+
+      # The same files as text, for those who can read this log but not download from where GitHub stores artifacts.
+      # Paste the lines between the markers into:  base64 --decode | tar --extract --xz
+      - name: Print the files to publish as text
+        if: steps.cpu.outputs.reference
+        run: |
+          echo "----- begin publish.tar.xz -----"
+          tar --create --xz --directory=results publish | base64 --wrap=160
+          echo "----- end publish.tar.xz -----"

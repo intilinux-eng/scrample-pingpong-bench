@@ -11,17 +11,22 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Condenses Google Benchmark JSON output into the data file of the results page.
+"""Turns the result files of the two benchmarks into tables.
 
-Usage:
-    tools/summarise_results.py --label "single process" run_single.json \
-                               --label "two processes"  run_split.json \
-                               --machine "..." --out site/data/results.json
+    tools/summarise_results.py benchmark_results/*.json
+    tools/summarise_results.py --publish <folder> <file> ...
 
-For every benchmark and payload size it keeps the *median over repetitions* of each counter.
-The median is used rather than the mean because one disturbed repetition (an interrupt storm, a
-frequency change) would drag a mean along, while the median ignores it. The script also prints a
-Markdown table per run, ready to paste into docs/results-log.md.
+The second form also writes copies of the files that can be published, without the host name and the path of the
+executable.
+
+A test is usually repeated several times (BENCH_REPS). This is how the repetitions become one row:
+
+  max         the largest value of all repetitions. A worst case is a worst case: the median of five maxima would
+              hide the four bad ones, or the one that matters.
+  min         the smallest value of all repetitions.
+  the rest    the median. One disturbed repetition would drag a mean along, the median ignores it.
+
+A percentile is missing ("–") where there were too few round trips for it, see src/benchmark/latency_stats.h.
 """
 
 import argparse
@@ -30,132 +35,152 @@ import statistics
 import sys
 from pathlib import Path
 
-COUNTERS = (
-    "oneway_min_ns",
-    "oneway_mean_ns",
-    "oneway_p50_ns",
-    "oneway_p99_ns",
-    "oneway_p999_ns",
-    "oneway_max_ns",
-    "jitter_stddev_ns",
-    "wall_round_trips_per_sec",
-)
+# Context that identifies the person or the machine rather than the measurement. It is never published.
+PRIVATE_CONTEXT = ("host_name", "executable")
+
+UNIT_IN_US = {"ns": 1e-3, "us": 1.0, "ms": 1e3, "s": 1e6}
 
 
-def size_label(n: int) -> str:
-    if n >= 1 << 20:
-        return f"{n / (1 << 20):g} MiB"
-    if n >= 1 << 10:
-        return f"{n / (1 << 10):g} KiB"
-    return f"{n} B"
+def warn(message: str) -> None:
+    print(f"warning: {message}", file=sys.stderr)
 
 
-def summarise(path: Path) -> dict:
-    raw = json.loads(path.read_text())
-    per_bench: dict[str, dict[int, list[dict]]] = {}
-    big_o: dict[str, dict] = {}
+# --- reading a result file --------------------------------------------------------------------------
 
-    medians: dict[str, dict[int, list[dict]]] = {}
 
+def size_label(size: int) -> str:
+    """4096 becomes "4 KiB"."""
+    if size == 0:
+        return "none"
+    if size >= 1 << 20:
+        return f"{size / (1 << 20):g} MiB"
+    if size >= 1 << 10:
+        return f"{size / (1 << 10):g} KiB"
+    return f"{size} B"
+
+
+def run_name(context: dict) -> str:
+    """What was measured, in words: "two processes, sleeping"."""
+    waiting = "polling" if context["reception"] == "polling" else "sleeping"
+    return f"{context['topology']}, {waiting}"
+
+
+def combine_repetitions(entries: list[dict]) -> dict:
+    """One row out of the rows of all repetitions of a test at one payload size."""
+    rows = [{key: value for key, value in entry.items()
+             if key.endswith(("_ns", "_pct")) or key in ("samples", "wall_round_trips_per_sec")} for entry in entries]
+    combined: dict = {"repetitions": len(rows)}
+    for key in rows[0]:
+        if not all(key in row for row in rows):
+            continue  # a percentile that not every repetition had enough round trips for
+        values = [row[key] for row in rows]
+        if key.endswith("_max_ns"):
+            combined[key] = max(values)
+        elif key.endswith("_min_ns"):
+            combined[key] = min(values)
+        else:
+            combined[key] = statistics.median(values)
+    combined["samples"] = int(combined["samples"])
+    # The mean round trip of each repetition, as Google Benchmark reports it.
+    combined["rtt_us"] = statistics.median(entry["real_time"] * UNIT_IN_US[entry["time_unit"]] for entry in entries)
+    cpus = {entry.get("label", "") for entry in entries}
+    if len(cpus) == 1 and "" not in cpus:
+        combined["cpus"] = cpus.pop()  # "cpus 2 > 3 > 2", if it was the same every time
+    return combined
+
+
+def summarise(raw: dict, name: str) -> dict:
+    """{"BM_...": {"rows": [one for each payload size], "big_o": ..., "rms": ...}} for one result file."""
+    repetitions: dict[str, dict[int, list[dict]]] = {}
+    fits: dict[str, dict] = {}
     for entry in raw["benchmarks"]:
-        family = entry["run_name"].split("/")[0]
+        test = entry["run_name"].split("/")[0]
         if entry.get("error_occurred"):
-            raise SystemExit(f"{path}: {entry['name']} failed: {entry.get('error_message')}")
-        if entry.get("run_type") == "iteration":
-            size = int(entry["payload_bytes"])
-            per_bench.setdefault(family, {}).setdefault(size, []).append(entry)
-        elif entry.get("aggregate_name") == "median":
-            # Present when the run used --benchmark_report_aggregates_only: then the per-repetition
-            # rows are missing and Google Benchmark's own median is the best available value.
-            size = int(entry["payload_bytes"])
-            medians.setdefault(family, {}).setdefault(size, []).append(entry)
-        elif entry.get("aggregate_name") == "BigO":
-            big_o.setdefault(family, {})["big_o"] = entry["big_o"]
-        elif entry.get("aggregate_name") == "RMS":
-            big_o.setdefault(family, {})["rms"] = entry["rms"]
-
-    for family, sizes in medians.items():
-        per_bench.setdefault(family, sizes)
-
-    benchmarks = {}
-    for family, sizes in per_bench.items():
-        rows = []
-        for size in sorted(sizes):
-            reps = sizes[size]
-            repetitions = len(reps) if reps[0].get("run_type") == "iteration" else int(reps[0]["repetitions"])
-            row = {"bytes": size, "label": size_label(size), "repetitions": repetitions}
-            # Round-trip time as Google Benchmark reports it (manual time, microseconds here).
-            row["rtt_us"] = statistics.median(r["real_time"] for r in reps)
-            row["iterations"] = int(statistics.median(r["iterations"] for r in reps))
-            for counter in COUNTERS:
-                row[counter] = statistics.median(r[counter] for r in reps)
-            rows.append(row)
-        benchmarks[family] = {"rows": rows, **big_o.get(family, {})}
-
-    # Only the context that matters for interpreting the numbers. host_name and the executable
-    # path are dropped on purpose: the output is meant to be published.
-    keep = ("date", "num_cpus", "mhz_per_cpu", "cpu_scaling_enabled", "load_avg", "library_version",
-            "library_build_type", "topology", "transport", "slot_capacity_bytes", "caches")
-    context = {key: raw["context"][key] for key in keep if key in raw["context"]}
-    return {"context": context, "benchmarks": benchmarks}
+            raise SystemExit(f"{name}: {entry['name']} failed: {entry.get('error_message')}")
+        if entry["run_type"] == "iteration":
+            repetitions.setdefault(test, {}).setdefault(int(entry["payload_bytes"]), []).append(entry)
+        elif entry["aggregate_name"] == "BigO":
+            fits.setdefault(test, {})["big_o"] = entry["big_o"]
+        elif entry["aggregate_name"] == "RMS":
+            fits.setdefault(test, {})["rms"] = entry["rms"]
+    if raw["benchmarks"] and not repetitions:
+        raise SystemExit(f"{name} has no single repetitions. Do not use --benchmark_report_aggregates_only")
+    return {test: {"rows": [{"bytes": size, "label": size_label(size), **combine_repetitions(entries)}
+                            for size, entries in sorted(by_size.items())], **fits.get(test, {})}
+            for test, by_size in repetitions.items()}
 
 
-def markdown(label: str, run: dict) -> str:
-    out = [f"### {label}", ""]
-    for family, data in run["benchmarks"].items():
-        fit = data.get("big_o", "?")
-        rms = data.get("rms")
-        rms_text = f", RMS {rms * 100:.0f} %" if rms is not None else ""
-        out += [
-            f"**{family}**, fitted complexity {fit}{rms_text}",
-            "",
-            "| Payload | RTT (µs) | one-way p50 (ns) | p99 (ns) | p99.9 (ns) | max (ns) | jitter stddev (ns) |",
-            "|---|---|---|---|---|---|---|",
-        ]
-        for r in data["rows"]:
-            out.append(
-                f"| {r['label']} | {r['rtt_us']:.1f} | {r['oneway_p50_ns']:.0f} | {r['oneway_p99_ns']:.0f} "
-                f"| {r['oneway_p999_ns']:.0f} | {r['oneway_max_ns']:.0f} | {r['jitter_stddev_ns']:.0f} |"
-            )
-        out.append("")
-    return "\n".join(out)
+def check(context: dict, tests: dict, name: str) -> None:
+    """Warns about results that do not mean what they seem to mean."""
+    if context["transport"].startswith("score::mw::com") and "score_communication" not in context:
+        warn(f"{name} does not say which version of S-CORE it measured. src/benchmark/run_benchmark.sh records it.")
+    for test, data in tests.items():
+        for row in data["rows"]:
+            if row["ping_cross_cpu_pct"] == 0 and row["pong_cross_cpu_pct"] == 0:
+                warn(f"{name}: in {test} at {row['label']} all threads shared one CPU ({row.get('cpus')}). "
+                     "That measures context switches, not messages between two cores, see docs/04.")
+                return
+
+
+# --- writing ----------------------------------------------------------------------------------------
+
+
+def microseconds(row: dict, key: str) -> str:
+    return f"{row[key] / 1000:.2f}" if key in row else "–"
+
+
+def percent(row: dict, key: str) -> str:
+    return f"{row[key]:.0f} %" if key in row else "–"
+
+
+def markdown_table(head: list[str], rows: list[list[str]]) -> list[str]:
+    return ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + \
+           ["| " + " | ".join(cells) + " |" for cells in rows] + [""]
+
+
+def markdown(context: dict, tests: dict) -> str:
+    """Two tables for every test: the round trips, and the two directions on their own."""
+    lines = [f"### {run_name(context).capitalize()}: {context['transport']}", ""]
+    for test, data in tests.items():
+        rows = data["rows"]
+        fit = f", fitted complexity {data['big_o']}, RMS {data['rms'] * 100:.0f} %" if "rms" in data else ""
+        lines += [f"**{test}**{fit}", ""]
+        lines += markdown_table(
+            ["Payload", "RTT mean (µs)", "p50", "p99", "p99.9", "max", "stddev", "samples × repetitions"],
+            [[row["label"], f"{row['rtt_us']:.2f}"] +
+             [microseconds(row, f"rtt_{name}_ns") for name in ("p50", "p99", "p999", "max", "stddev")] +
+             [f"{row['samples']} × {row['repetitions']}"] for row in rows])
+        lines += markdown_table(
+            ["Payload", "ping p50 (µs)", "ping p99", "turnaround p50", "pong p50", "pong p99", "Send() p50",
+             "changed CPU, ping / pong"],
+            [[row["label"]] +
+             [microseconds(row, key) for key in ("ping_p50_ns", "ping_p99_ns", "turnaround_p50_ns", "pong_p50_ns",
+                                                 "pong_p99_ns", "send_call_p50_ns")] +
+             [f"{percent(row, 'ping_cross_cpu_pct')} / {percent(row, 'pong_cross_cpu_pct')}"] for row in rows])
+    return "\n".join(lines)
+
+
+def write_copy(raw: dict, path: Path) -> None:
+    """Writes a result file without private context. One line per row keeps it small and easy to compare."""
+    context = {key: value for key, value in raw["context"].items() if key not in PRIVATE_CONTEXT}
+    rows = ",\n".join(json.dumps(entry, separators=(",", ":")) for entry in raw["benchmarks"])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f'{{"context": {json.dumps(context, indent=1)},\n"benchmarks": [\n{rows}\n]}}\n', encoding="utf-8")
+    print(f"wrote {path}", file=sys.stderr)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--label", action="append", required=True, help="name of the next run file")
-    parser.add_argument("files", nargs="+", type=Path, help="Google Benchmark JSON files")
-    parser.add_argument("--machine", default="", help="free-text machine description")
-    parser.add_argument("--setup", default="", help="free-text description of the run setup")
-    parser.add_argument("--commit", default="", help="git commit of the measured code")
-    parser.add_argument("--date", default="", help="date of the run")
-    parser.add_argument("--out", type=Path, required=True, help="output JSON for the page")
-    args = parser.parse_intermixed_args()  # allows "--label A a.json --label B b.json"
-
-    if len(args.label) != len(args.files):
-        parser.error("give exactly one --label per file")
-
-    runs = []
-    for label, path in zip(args.label, args.files):
-        run = summarise(path)
-        run["label"] = label
-        run["source"] = path.name
-        runs.append(run)
-        print(markdown(label, run))
-
-    page_data = {
-        "date": args.date,
-        "commit": args.commit,
-        "machine": args.machine,
-        "setup": args.setup,
-        "runs": runs,
-    }
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(page_data, indent=1) + "\n")
-    # The same data as a script, so the page renders synchronously and also works from file://.
-    js_out = args.out.with_suffix(".js")
-    js_out.write_text("window.PINGPONG_RESULTS = " + json.dumps(page_data, indent=1) + ";\n")
-    print(f"wrote {args.out} and {js_out}", file=sys.stderr)
+    parser.add_argument("file", type=Path, nargs="+", help="JSON file written by src/benchmark/run_benchmark.sh")
+    parser.add_argument("--publish", type=Path, metavar="FOLDER", help="also write copies that can be published")
+    args = parser.parse_args()
+    for path in args.file:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        tests = summarise(raw, path.name)
+        check(raw["context"], tests, path.name)
+        print(markdown(raw["context"], tests))
+        if args.publish:
+            write_copy(raw, args.publish / path.name)
     return 0
 
 

@@ -26,13 +26,13 @@
         },
         {
             "label": "bench: quick run (no real-time setup)",
-            "detail": "Functional check only. Numbers are not comparable to a real-time run.",
+            "detail": "Only shows that everything works. The numbers mean little without the real-time setup.",
             "type": "shell",
             "command": "bazel run --config=host -c opt //src/benchmark:score_pingpong_bench -- --service_instance_manifest=${workspaceFolder}/src/benchmark/etc/mw_com_config.json --benchmark_min_time=0.1s",
             "problemMatcher": []
         },
         {
-            "label": "bench: real-time run (single process)",
+            "label": "bench: real-time run (one process)",
             "detail": "Pinned to BENCH_CORES (default 2,3) under SCHED_FIFO 99. Asks for sudo.",
             "type": "shell",
             "command": "${workspaceFolder}/src/benchmark/run_benchmark.sh",
@@ -45,6 +45,32 @@
             "command": "${workspaceFolder}/src/benchmark/run_benchmark.sh",
             "options": {
                 "env": {
+                    "BENCH_MODE": "split"
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "bench: polling (two processes)",
+            "detail": "Both sides keep looking instead of sleeping. Runs under the normal scheduler, no sudo.",
+            "type": "shell",
+            "command": "${workspaceFolder}/src/benchmark/run_benchmark.sh",
+            "options": {
+                "env": {
+                    "BENCH_MODE": "split",
+                    "BENCH_RECEPTION": "polling"
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "bench: baseline without mw::com (two processes)",
+            "detail": "The same exchange over a futex and a Unix domain socket. Asks for sudo.",
+            "type": "shell",
+            "command": "${workspaceFolder}/src/benchmark/run_benchmark.sh",
+            "options": {
+                "env": {
+                    "BENCH_TOOL": "baseline",
                     "BENCH_MODE": "split"
                 }
             },
