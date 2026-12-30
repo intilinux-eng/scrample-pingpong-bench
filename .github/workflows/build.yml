@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-# Checks the tools, builds both benchmarks and runs a short smoke test of every mode.
+# Checks the tools, builds both benchmarks and runs a short smoke test of every mode, on x86-64 and on ARM64.
 # The numbers from a shared CI runner are NOT performance results: no core isolation,
 # no real-time scheduling. The run only proves that the binaries build and complete.
 
@@ -46,7 +46,11 @@ jobs:
         run: shellcheck src/benchmark/run_benchmark.sh
 
   build-and-smoke-test:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - name: Checkout repository
@@ -55,7 +59,8 @@ jobs:
       - uses: bazel-contrib/setup-bazel@0.15.0
         with:
           bazelisk-cache: true
-          disk-cache: ${{ github.workflow }}
+          # The action does not tell architectures apart by itself.
+          disk-cache: ${{ github.workflow }}-${{ runner.arch }}
           repository-cache: true
 
       - name: Build (opt)
@@ -109,6 +114,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-test-results
+          name: smoke-test-results-${{ runner.arch }}
           path: benchmark_results/
           if-no-files-found: ignore
