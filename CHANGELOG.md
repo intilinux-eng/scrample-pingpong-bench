@@ -43,7 +43,8 @@ are dated. Measured numbers live in the [results log](docs/results-log.md), not 
 - `tools/summarise_results.py` publishes the raw files next to the results, without the host name and the path
   of the executable.
 - `run_benchmark.sh`: `BENCH_TOOL`, `BENCH_RECEPTION`, `BENCH_LISTENERS`, `BENCH_SCHED` and others, see the README.
-- Tests for the statistics and the tools, and a smoke test of every mode in CI.
+- Tests for the statistics and the tools, and a smoke test of every mode in CI, on x86-64 and on ARM64.
+- The workflow `compare releases` runs `tools/ab.py` on GitHub's x86-64 and ARM64 machines.
 - [docs/05](docs/05-lola-internals.md): how LoLa moves a sample (slots, the 64-bit status word,
   notifications, discovery, mixed criticality, crash recovery), checked against communication 0.7.0.
 

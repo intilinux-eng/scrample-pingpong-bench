@@ -88,6 +88,8 @@ def prepare_sources(label: str, commit: str) -> Path:
     with tarfile.open(fileobj=io.BytesIO(git("archive", commit))) as archive:
         archive.extractall(tree, filter="data")
     shutil.copytree(ROOT / BENCHMARK_DIR, tree / BENCHMARK_DIR, dirs_exist_ok=True)
+    if (ROOT / "user.bazelrc").exists():  # settings for this machine, which every release needs
+        shutil.copy2(ROOT / "user.bazelrc", tree)
     return tree
 
 

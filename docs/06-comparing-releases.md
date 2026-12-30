@@ -92,6 +92,25 @@ percentages look unrelated, but in microseconds the three are close. Most of the
 a profile shows what it is: [05](05-lola-internals.md#receiving). These are figures from a virtual machine. They
 show the method and suggest an explanation, they are not a performance claim.
 
+## On GitHub's machines, also ARM64
+
+The workflow [compare releases](../.github/workflows/compare-releases.yml) does all of this on GitHub's x86-64 and
+ARM64 machines. It runs when a pull request changes the tool or the list of releases, and by hand from the
+Actions page. The tables are in the summary of the run, all results in its artifacts.
+
+These are shared virtual machines. The *changes* in the tables mean something, because the releases take turns
+and the intervals show the noise. The times in microseconds are not performance results.
+
+**v0.5.0-alpha on ARM64** needs help, because its `score_baselibs` links an x86-64 `libacl` on every machine. The
+later releases do not have this problem. Install `libacl1-dev` and let Bazel use that one instead:
+
+```bash
+echo "common --override_repository=score_baselibs++_repo_rules+acl-deb=$PWD/tools/system_acl" >> user.bazelrc
+```
+
+`user.bazelrc` holds the Bazel settings of one machine and is not under version control. `build` gives the older
+releases a copy of it.
+
 ## Publishing a comparison
 
 ```bash

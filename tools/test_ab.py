@@ -164,6 +164,7 @@ class Build(unittest.TestCase):
             subprocess.run([*git, "init", "-q"], check=True)
             old = commit("0.1.1", "old benchmark")
             commit("0.7.0", "current benchmark")
+            (root / "user.bazelrc").write_text("build --jobs=2\n", encoding="utf-8")  # local, not in the history
             with mock.patch.object(ab, "ROOT", root), mock.patch.object(ab, "AB", root / "ab"):
                 tree = ab.prepare_sources("v0.5.0-alpha", old)
                 self.assertEqual(ab.prepare_sources("v1.0.0", "."), root)
@@ -171,6 +172,7 @@ class Build(unittest.TestCase):
             self.assertEqual(ab.pinned_version(module_file, "score_communication"), "0.1.1")
             self.assertEqual((tree / "src" / "benchmark" / "bench.cpp").read_text(encoding="utf-8"),
                              "current benchmark")
+            self.assertEqual((tree / "user.bazelrc").read_text(encoding="utf-8"), "build --jobs=2\n")
 
     def test_versions_file_is_readable(self):
         versions = ab.read_versions()
