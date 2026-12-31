@@ -82,6 +82,7 @@ class Statistics(unittest.TestCase):
         reference = {index: 10.0 * (1.0 + 0.1 * index) for index in range(1, 13)}
         faster = {index: value * 0.97 for index, value in reference.items()}
         self.assertEqual(ab.describe(ab.relative_change(reference, faster)), "−3.0 % (−3.0 … −3.0)")
+        self.assertEqual(ab.describe_interval((-0.0001, -0.005, 0.004)), "≈ 0.0 % (−0.5 … +0.4)")
 
     def test_same_program_twice_shows_a_difference_in_one_case_out_of_twenty(self):
         # That is what "95 %" means. Fewer false alarms would be as wrong as more: the intervals would be too wide.
