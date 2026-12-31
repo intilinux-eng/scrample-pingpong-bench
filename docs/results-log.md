@@ -11,6 +11,79 @@ How to read the numbers:
 - **Times in microseconds are a rough guide.** Another kind of machine gives other times.
 - **The slowest round trips mean nothing.** The machines are virtual and share a computer with others, who can cause them.
 
+## 2026-12-31, 5 × Arm Neoverse N2: communication 0.8.0
+
+| | |
+|---|---|
+| Releases | 0.1.1 (S-CORE v0.5.0-alpha) with score_baselibs 0.1.3; 0.7.0 (S-CORE v1.0.0) with score_baselibs 0.3.0; 0.8.0 with score_baselibs 0.3.0 |
+| Benchmark | commit `3aa4762` |
+| Machines | 5 of GitHub's ARM64 machines: 4 CPUs, Arm Neoverse N2 |
+| Kernel | 7.0.0-1020-azure, isolated CPUs: none |
+| Compiler | GCC 13.3.0, `-c opt` |
+| Scheduler | one process, sleeping: SCHED_FIFO 99; two processes, sleeping: SCHED_FIFO 99; two processes, polling: SCHED_OTHER |
+| Method | `tools/measure.sh`: 12 rounds, at least 22,243 round trips for every value |
+| Run | [measure, 52945712925](https://github.com/intilinux-eng/scrample-pingpong-bench/actions/runs/52945712925) |
+| Raw data | [machine 1](../site/data/raw/2026-12-31/machine-1), [machine 2](../site/data/raw/2026-12-31/machine-2), [machine 3](../site/data/raw/2026-12-31/machine-3), [machine 4](../site/data/raw/2026-12-31/machine-4), [machine 5](../site/data/raw/2026-12-31/machine-5) |
+
+What the newest release has changed, all machines together:
+
+| Round trip | 0.8.0 against 0.7.0 | in words |
+|---|---|---|
+| One process, sleeping | −0.7 % (−1.1 … −0.3) | 0.7 % faster |
+| Two processes, sleeping | ≈ 0.0 % (−0.8 … +0.7) | no difference shown |
+| Two processes, polling | ≈ +0.2 % (−3.3 … +3.8) | no difference shown |
+
+The median of the times of all machines, and the range of their changes:
+
+| Round trip | 0.1.1 | 0.7.0 | 0.8.0 | 0.8.0 against 0.1.1 | without mw::com |
+|---|---|---|---|---|---|
+| One process, sleeping | 18.1 µs | 16.8 µs | 16.6 µs | −9.8 … −6.4 % | 13.7 µs |
+| Two processes, sleeping | 24.6 µs | 22.3 µs | 22.6 µs | −9.8 … −4.6 % | 18.1 µs |
+| Two processes, polling | 2.30 µs | 1.05 µs | 1.06 µs | −55.7 … −52.6 % | 0.34 µs |
+
+Each machine on its own, with the change against 0.1.1 and its 95 % confidence interval. In the last
+row every machine counts as one observation.
+
+**One process, sleeping**
+
+| Machine | 0.1.1 | 0.7.0 | 0.8.0 |
+|---|---|---|---|
+| 1 | 17.12 µs | 16.05 µs, −6.3 % (−6.8 … −5.8) | 15.96 µs, −6.8 % (−7.2 … −6.5) |
+| 2 | 19.27 µs | 17.51 µs, −9.0 % (−9.7 … −8.3) | 17.35 µs, −9.8 % (−10.3 … −9.3) |
+| 3 | 17.78 µs | 16.70 µs, −6.2 % (−6.7 … −5.6) | 16.55 µs, −6.9 % (−7.6 … −6.3) |
+| 4 | 18.23 µs | 16.79 µs, −7.8 % (−8.6 … −7.0) | 16.62 µs, −8.7 % (−9.5 … −7.9) |
+| 5 | 18.05 µs | 16.94 µs, −6.2 % (−6.7 … −5.6) | 16.92 µs, −6.4 % (−6.9 … −5.9) |
+| all | 18.05 µs | 16.79 µs, −7.1 % (−8.7 … −5.5) | 16.62 µs, −7.7 % (−9.5 … −5.9) |
+
+**Two processes, sleeping**
+
+| Machine | 0.1.1 | 0.7.0 | 0.8.0 |
+|---|---|---|---|
+| 1 | 21.97 µs | 20.64 µs, −6.3 % (−7.2 … −5.3) | 20.67 µs, −6.2 % (−7.1 … −5.4) |
+| 2 | 28.14 µs | 25.52 µs, −9.3 % (−12.6 … −5.9) | 25.39 µs, −9.8 % (−13.0 … −6.3) |
+| 3 | 24.63 µs | 22.25 µs, −7.8 % (−10.6 … −4.9) | 21.80 µs, −8.3 % (−11.7 … −4.7) |
+| 4 | 23.26 µs | 22.25 µs, ≈ −4.3 % (−8.6 … +0.1) | 22.64 µs, −4.6 % (−8.6 … −0.3) |
+| 5 | 25.72 µs | 24.09 µs, −6.5 % (−10.3 … −2.5) | 24.25 µs, −5.6 % (−9.6 … −1.3) |
+| all | 24.63 µs | 22.25 µs, −6.9 % (−9.1 … −4.5) | 22.64 µs, −6.9 % (−9.5 … −4.2) |
+
+**Two processes, polling**
+
+| Machine | 0.1.1 | 0.7.0 | 0.8.0 |
+|---|---|---|---|
+| 1 | 2.21 µs | 1.00 µs, −55.3 % (−57.1 … −53.4) | 1.03 µs, −54.1 % (−56.2 … −51.8) |
+| 2 | 2.37 µs | 1.10 µs, −52.5 % (−54.3 … −50.6) | 1.07 µs, −53.3 % (−55.3 … −51.3) |
+| 3 | 2.37 µs | 1.06 µs, −54.1 % (−56.0 … −52.1) | 1.03 µs, −55.7 % (−56.6 … −54.7) |
+| 4 | 2.24 µs | 1.04 µs, −54.0 % (−55.8 … −52.2) | 1.06 µs, −52.6 % (−55.0 … −50.0) |
+| 5 | 2.30 µs | 1.05 µs, −53.7 % (−55.7 … −51.6) | 1.06 µs, −53.5 % (−56.0 … −50.9) |
+| all | 2.30 µs | 1.05 µs, −53.9 % (−55.1 … −52.7) | 1.06 µs, −53.8 % (−55.3 … −52.4) |
+
+### Observations
+
+- **0.8.0 is as fast as 0.7.0.** The only difference is 0.1 µs in one process that sleeps. It is tiny, but four of the five
+  machines show it on their own.
+- **This run confirms the one before.** Here 0.7.0 needs 7.1, 6.9 and 53.9 % less time than 0.1.1, in the order of the tables.
+  On 30 December, on other machines, it was 8.3, 7.3 and 54.4 %.
+
 ## 2026-12-30, 6 × Arm Neoverse N2: S-CORE v1.0.0, v0.10.0 and v0.5.0-alpha
 
 The [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) shows this run with charts and explains it.
