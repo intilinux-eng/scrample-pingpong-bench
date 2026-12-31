@@ -38,7 +38,7 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 # Eclipse S-CORE. score_communication provides score::mw::com. score_baselibs is the version of the
 # last S-CORE release, or a newer one if score_communication needs it.
 bazel_dep(name = "score_baselibs", version = "0.3.0")
-bazel_dep(name = "score_communication", version = "0.7.0")
+bazel_dep(name = "score_communication", version = "0.8.0")
 
 # No overrides are needed any more. Up to score_communication 0.6.0 this file had to pin
 # rules_boost (to its master branch) and trlc (to a git commit), because communication depended
