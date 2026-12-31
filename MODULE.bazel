@@ -21,10 +21,10 @@ module(
 # Not older than what score_communication asks for. That would only produce warnings such as
 # "root module requires ... but got ...".
 bazel_dep(name = "platforms", version = "1.0.0")
-bazel_dep(name = "rules_cc", version = "0.2.1")
+bazel_dep(name = "rules_cc", version = "0.2.16")
 
 # Python toolchain used by build-time tooling of the S-CORE modules.
-bazel_dep(name = "rules_python", version = "1.5.1")
+bazel_dep(name = "rules_python", version = "1.8.3")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(
@@ -37,14 +37,8 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 
 # Eclipse S-CORE. score_communication provides score::mw::com. score_baselibs is the version of the
 # last S-CORE release, or a newer one if score_communication needs it.
-bazel_dep(name = "score_baselibs", version = "0.2.2")
-bazel_dep(name = "score_communication", version = "0.1.2")
+bazel_dep(name = "score_baselibs", version = "0.2.4")
+bazel_dep(name = "score_communication", version = "0.1.4")
 
-# score_communication 0.1.2 depends on trlc without a registry version. An override is only
-# honoured in the root module, so the one of score_communication has to be repeated here.
-bazel_dep(name = "trlc", version = "0.0.0")
-git_override(
-    module_name = "trlc",
-    commit = "a4f7e95210d8093ba208b91cbc5b681eae8d502b",  # trlc-2.0.3
-    remote = "https://github.com/bmw-software-engineering/trlc.git",
-)
+# Only for the flag KRemote_Logging in .bazelrc: this release takes its log from score_logging.
+bazel_dep(name = "score_logging", version = "0.1.0")
