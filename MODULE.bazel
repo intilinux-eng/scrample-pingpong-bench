@@ -20,11 +20,11 @@ module(
 
 # Not older than what score_communication asks for. That would only produce warnings such as
 # "root module requires ... but got ...".
-bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "rules_cc", version = "0.2.25")
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "rules_cc", version = "0.2.17")
 
 # Python toolchain used by build-time tooling of the S-CORE modules.
-bazel_dep(name = "rules_python", version = "1.9.0")
+bazel_dep(name = "rules_python", version = "1.5.1")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(
@@ -37,10 +37,11 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 
 # Eclipse S-CORE. score_communication provides score::mw::com. score_baselibs is the version of the
 # last S-CORE release, or a newer one if score_communication needs it.
-bazel_dep(name = "score_baselibs", version = "0.3.0")
-bazel_dep(name = "score_communication", version = "0.8.0")
-
-# No overrides are needed any more. Up to score_communication 0.6.0 this file had to pin
-# rules_boost (to its master branch) and trlc (to a git commit), because communication depended
-# on them without a registry version. Since 0.7.0, communication uses the boost.* modules of the
-# Bazel Central Registry, and trlc 3.1.2 is a normal registry version.
+bazel_dep(name = "score_baselibs", version = "0.2.7")
+# Not a release, but one commit of score_communication.
+bazel_dep(name = "score_communication", version = "ec30cd28")
+git_override(
+    module_name = "score_communication",
+    commit = "ec30cd286fbda2a8fc9241f154d63aecfae37abf",
+    remote = "https://github.com/eclipse-score/communication.git",
+)
