@@ -16,10 +16,9 @@ common --registry=https://raw.githubusercontent.com/eclipse-score/bazel_registry
 common --registry=https://bcr.bazel.build
 
 # Feature flags the S-CORE modules need on a plain Linux host, as in the .bazelrc of
-# score_communication 0.1.4. They have moved between the modules over time.
+# score_communication 0.2.1. They have moved between the modules over time.
 build:_common --@score_baselibs//score/mw/log/flags:KRemote_Logging=False
 build:_common --@score_baselibs//score/json:base_library=nlohmann
-build:_common --@score_logging//score/mw/log/flags:KRemote_Logging=False
 build:_common --@score_baselibs//score/memory/shared/flags:use_typedshmd=False
 build:_common --@score_communication//score/mw/com/flags:tracing_library=@score_baselibs//score/analysis/tracing/generic_trace_library/stub_implementation
 build:_common --cxxopt=-Wno-error=mismatched-new-delete
