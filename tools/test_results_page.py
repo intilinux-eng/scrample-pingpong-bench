@@ -204,7 +204,7 @@ class Text(PublishedFiles):
                          ("30 December 2026", "three", "7.0", "GCC 13.3", "50\u00a0000"))
         self.assertEqual((text["polling"], text["socket"], text["copying"]),
                          ("1.24\u00a0µs", "18.0\u00a0µs", "900\u00a0µs"))
-        self.assertEqual(text["s-core"], "S-CORE v0.5.0-alpha contains 0.1.1")
+        self.assertEqual(text["s-core"], "S-CORE v0.5.0-alpha contains 0.1.1, and 0.7.0 is newer")
         # The median of the times, the range of the changes.
         self.assertIn("| Two processes, polling | 2.07 µs | 1.24 µs | −50.0 … −10.0 % | 0.30 µs |", text["results"])
 
@@ -212,6 +212,15 @@ class Text(PublishedFiles):
         self.assertEqual(results_page.step_in_words([-0.02, -0.03, -0.01]), "2.0 % faster")
         self.assertEqual(results_page.step_in_words([0.051, 0.03, 0.07]), "5.1 % slower")
         self.assertEqual(results_page.step_in_words([-0.02, -0.05, 0.01]), "no difference shown")
+
+        def sentence(single: float, split: float, polling: float) -> str:
+            steps = zip(CONFIGURATIONS, (single, split, polling), strict=True)
+            releases = {name: {"0.8.0": {"p50_step": [step, step - 0.01, step + 0.01]}} for name, step in steps}
+            return results_page.newest_step({"releases": ["0.8.0"], "all_machines": {"releases": releases}})
+
+        self.assertEqual(sentence(-0.02, 0.0, 0.0), "2.0 % faster in one process that sleeps, no difference shown "
+                                                    "in two processes that sleep and in two processes that poll")
+        self.assertEqual(sentence(0.0, 0.0, 0.0), "no difference shown, neither when sleeping nor when polling")
 
     def test_a_claim_that_is_not_true_any_more_is_found(self):
         self.write_run("2026-12-30", 0.9, 0.9, 0.9)

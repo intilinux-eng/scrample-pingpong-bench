@@ -260,7 +260,7 @@ def in_words(count: int) -> str:
 
 def percent_range(fractions: list[float]) -> str:
     """The smallest and the largest change of all machines: "−9.1 … −7.8 %"."""
-    low, high = (f"{100.0 * value:+.1f}".replace("-", "−") for value in (min(fractions), max(fractions)))
+    low, high = ab.signed(min(fractions)), ab.signed(max(fractions))
     return f"{low} %" if low == high else f"{low} … {high} %"
 
 
@@ -294,11 +294,20 @@ def newest_step(page: dict) -> str:
     newest = page["releases"][-1]
     where = {"single-handler": "in one process that sleeps", "split-handler": "in two processes that sleep",
              "split-polling": "in two processes that poll"}
-    changes = {where[configuration]: step_in_words(by_release[newest]["p50_step"])
-               for configuration, by_release in page["all_machines"]["releases"].items()}
-    if set(changes.values()) == {"no difference shown"}:
+    places: dict = {}  # {"no difference shown": ["in one process that sleeps", ...]}
+    for configuration, by_release in page["all_machines"]["releases"].items():
+        places.setdefault(step_in_words(by_release[newest]["p50_step"]), []).append(where[configuration])
+    if list(places) == ["no difference shown"]:
         return "no difference shown, neither when sleeping nor when polling"
-    return ", ".join(f"{change} {place}" for place, change in changes.items())
+    return ", ".join(f"{change} {' and '.join(names)}" for change, names in places.items())
+
+
+def s_core_names(page: dict) -> str:
+    """Which S-CORE release contains which of the releases on the page, as a sentence without the full stop."""
+    names = {entry["release"]: entry["s_core"] for entry in page["history"]}
+    newest = page["releases"][-1]
+    contained = [f"{names[release]} contains {release}" for release in page["releases"] if names[release]]
+    return "S-CORE " + ", ".join(contained) + ("" if names[newest] else f", and {newest} is newer")
 
 
 def key_figures(page: dict) -> dict[str, float]:
@@ -358,13 +367,11 @@ def text_values(page: dict) -> dict[str, str]:
     count = len(page["machines"])
     year, month, day = (int(part) for part in page["date"].split("-"))
     trips = min(machine["fewest_round_trips"] for machine in page["machines"]) // 1000 * 1000
-    contained = [f"{entry['s_core']} contains {entry['release']}" for entry in page["history"]
-                 if entry["s_core"] and entry["release"] in page["releases"]]
     return {
         **{name: us(value) for name, value in figures.items()},
         "first": first, "before": before, "newest": newest,
         "newest-step": newest_step(page),
-        "s-core": "S-CORE " + ", ".join(contained),
+        "s-core": s_core_names(page),
         "saved": f"{min(saved):.1f} to {max(saved):.1f}\u00a0µs",
         "spread": f"{math.ceil(100.0 * spread(page))}\u00a0%",
         "times-slower": str(int(figures["sleeping"] / figures["polling"])),
@@ -399,9 +406,7 @@ def calculate(raw: Path, last: str | None = None) -> dict:
 
     With `last`, the name of a run, it is what the file had in it before the later runs came.
     """
-    folders = sorted(raw.iterdir())
-    if last is not None:
-        folders = [folder for folder in folders if folder.name <= last]
+    folders = sorted(path for path in raw.iterdir() if path.is_dir() and (last is None or path.name <= last))
     runs = [condense_run(folder) for folder in folders]
     page = runs[-1]
     page["history"] = history(runs, {release.label: release.s_core for release in ab.read_versions()})

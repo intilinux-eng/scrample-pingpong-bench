@@ -299,9 +299,15 @@ def confidence_interval(changes: list[float]) -> tuple[float, float, float]:
     return tuple(math.expm1(value) for value in (mean, mean - margin, mean + margin))
 
 
+def signed(fraction: float) -> str:
+    """A change in percent, without the unit: -0.072 becomes "−7.2", with a real minus sign."""
+    text = f"{100.0 * fraction:+.1f}"
+    return "0.0" if text in ("+0.0", "-0.0") else text.replace("-", "−")
+
+
 def describe_interval(interval: tuple[float, float, float]) -> str:
     """The text for a table: "−7.2 % (−8.1 … −6.3)", with a ≈ in front if the interval contains zero."""
-    mean, low, high = (f"{100.0 * value:+.1f}".replace("-", "−") for value in interval)
+    mean, low, high = map(signed, interval)
     unclear = "≈ " if interval[1] <= 0.0 <= interval[2] else ""
     return f"{unclear}{mean} % ({low} … {high})"
 
