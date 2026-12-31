@@ -15,9 +15,12 @@
 # Measures everything that the results page shows, always in the same way. All published results are made with this
 # script and with nothing else, so that every run can be compared with the ones before.
 #
-# Usage: tools/measure.sh <new folder>
+# Usage: tools/measure.sh <new folder> [release...]
 #
-# GitHub runs it on its ARM64 machines, see .github/workflows/measure.yml. It takes about 25 minutes.
+# Without a release it compares the first one, the one before the newest, and the newest. That is the normal case and
+# takes about 25 minutes. "all" compares every release in tools/ab_versions.txt, which takes about eight minutes for each.
+#
+# GitHub runs it on its ARM64 machines, see .github/workflows/measure.yml.
 # docs/06-comparing-releases.md explains the method and how a run gets published.
 #
 # The folder gets:
@@ -27,24 +30,25 @@
 
 set -euo pipefail
 
-if (($# != 1)) || [[ -e "$1" ]]; then
-    echo "usage: tools/measure.sh <new folder>" >&2
+if (($# < 1)) || [[ -e "$1" ]]; then
+    echo "usage: tools/measure.sh <new folder> [release...]" >&2
     exit 1
 fi
 mkdir -p "$1"
 out="$(cd -- "$1" && pwd)"
-readonly out
+releases=("${@:2}")
+readonly out releases
 cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 # run_benchmark.sh takes its settings from variables that start with BENCH_. None may come from outside, or this run
 # would not be like the others.
 unset "${!BENCH_@}"
 
-echo "=== Build three releases of mw::com: the first one, the one before the newest, and the newest"
-tools/ab.py build
+echo "=== Build the releases of mw::com: ${releases[*]:-the first one, the one before the newest, and the newest}"
+tools/ab.py build "${releases[@]}"
 
-echo "=== Question 1: did mw::com get faster? All three, measured in turns"
-tools/ab.py run --out "${out}/measured/releases"
+echo "=== Question 1: did mw::com get faster? The releases, measured in turns"
+tools/ab.py run "${releases[@]}" --out "${out}/measured/releases"
 
 # measure <tool> <mode> <reception> [Google Benchmark flags...], see run_benchmark.sh for the words
 measure() {

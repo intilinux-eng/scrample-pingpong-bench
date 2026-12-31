@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Checks that the benchmark still builds and runs with every release in tools/ab_versions.txt. All releases are measured
+# with the same code. So a change in the benchmark must not break an old one, and it is better to hear about it now than
+# when the next release gets measured.
+
+name: old releases
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/old-releases.yml"
+      - "src/benchmark/**"
+      - "tools/ab.py"
+      - "tools/ab_versions.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      releases: ${{ steps.list.outputs.releases }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # As JSON, which is what a matrix needs: ["0.1.1", "0.6.0"]
+      - name: Read the list
+        id: list
+        run: |
+          releases="$(awk 'NF && !/^#/ { print $1 }' tools/ab_versions.txt | jq --raw-input . | jq --slurp --compact-output .)"
+          echo "releases=${releases}" >> "${GITHUB_OUTPUT}"
+
+  build:
+    name: ${{ matrix.release }}
+    needs: list
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ${{ fromJSON(needs.list.outputs.releases) }}
+    runs-on: ubuntu-24.04-arm  # like the machines that measure
+    timeout-minutes: 45
+    steps:
+      # With the whole history, because the releases are commits of this repository.
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The first releases link an x86-64 libacl on every machine. This makes them use the one of the system.
+      - name: Use the system's libacl for the first releases
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --yes --quiet libacl1-dev
+          echo "common --override_repository=score_baselibs++_repo_rules+acl-deb=${PWD}/tools/system_acl" \
+            >> user.bazelrc
+
+      - name: Build
+        run: tools/ab.py build "${{ matrix.release }}"
+
+      - name: Run it for a moment, in every mode that gets measured
+        env:
+          BENCH_BINARY: ab/bin/${{ matrix.release }}/score_pingpong_bench
+          BENCH_SCHED: other
+          BENCH_CORES: "0,1"
+          BENCH_REPS: "1"
+        run: |
+          for mode in "single handler" "split handler" "split polling"; do
+            echo "::group::${mode}"
+            read -r BENCH_MODE BENCH_RECEPTION <<< "${mode}"
+            export BENCH_MODE BENCH_RECEPTION
+            src/benchmark/run_benchmark.sh --benchmark_filter=BM_PingPong_NoFill/ --benchmark_min_time=0.05s
+            echo "::endgroup::"
+          done

@@ -18,7 +18,7 @@
 Every run has a folder in site/data/raw/ that is named after its date. In it is a folder for each machine, with the
 files that tools/measure.sh has written into publish/ there:
 
-    releases.json                 three releases, measured in turns
+    releases.json                 three releases or more, measured in turns
     mwcom_*.json, baseline_*.json all tests with the newest release, and the same exchange without mw::com
 
 No measured number on the page or in the README is typed by hand. The sentences around the numbers are. What they rely
@@ -27,6 +27,7 @@ on is in unsupported_statements(). tools/publish_run.py adds a run.
 
 import argparse
 import calendar
+import itertools
 import json
 import math
 import re
@@ -72,6 +73,11 @@ def microseconds(nanoseconds: float) -> float:
 def interval(changes: list[float]) -> list[float]:
     """[mean, low, high] as fractions, from logarithms: one for each round, or one for each machine."""
     return [round(value, 6) for value in ab.confidence_interval(changes)]
+
+
+def for_tables(releases: list[str]) -> list[str]:
+    """The tables of the page have room for three releases: the first one, the one before the newest, and the newest."""
+    return releases if len(releases) <= 3 else [releases[0], *releases[-2:]]
 
 
 # --- one machine ------------------------------------------------------------------------------------
@@ -124,6 +130,24 @@ def condense_releases(releases: list[str], results: list[dict]) -> dict:
     return condensed
 
 
+def condense_changes(releases: list[str], results: list[dict]) -> dict:
+    """How much faster or slower each release was on this machine, for history().
+
+    {"split-polling": {"0.8.0": [change against the first release, change against the one before it]}}, both of the
+    median and as logarithms. A run can have more releases than the tables of the page have room for. This has all.
+    """
+    condensed: dict = {}
+    for configuration in dict.fromkeys(result["configuration"] for result in results):
+        chosen = [result for result in results if result["configuration"] == configuration]
+        values_by_size = [values for (test, _), values in ab.tabulate(chosen, METRICS["p50"]).items()
+                          if test == TRANSFER]
+        condensed[configuration] = {
+            release: [statistics.fmean(ab.change_over_all_sizes(values_by_size, other, release).values())
+                      for other in (releases[0], before)]
+            for before, release in itertools.pairwise(releases)}
+    return condensed
+
+
 def condense_tests(paths: list[Path]) -> dict:
     """{"two processes, sleeping": {"BM_PingPong_FullEcho": {"p50": [µs for each size], "p99": [...]}, ...}, ...}"""
     condensed: dict = {}
@@ -141,7 +165,9 @@ def condense_tests(paths: list[Path]) -> dict:
 def condense_machine(folder: Path) -> dict:
     """Everything the page says about one machine."""
     others = sorted(path for path in folder.glob("*.json") if path.name != "releases.json")
-    releases, results = load_releases(folder / "releases.json")
+    everything = load_releases(folder / "releases.json")
+    releases = for_tables(everything[0])
+    results = [result for result in everything[1] if result["release"] in releases]
     # Any result describes the machine. One of the newest release also names the commit and the versions.
     context = next(result["context"] for result in results if result["release"] == releases[-1])
     return {
@@ -153,6 +179,7 @@ def condense_machine(folder: Path) -> dict:
         "fewest_round_trips": int(min(row["samples"] for result in results for row in result["benchmarks"])),
         "releases": condense_releases(releases, results),
         "tests": condense_tests(others),
+        "changes": condense_changes(*everything),
     }
 
 
@@ -197,7 +224,8 @@ def condense_run(run: Path) -> dict:
     releases, results = load_releases(folders[0] / "releases.json")
     return {
         "date": results[0]["context"]["date"][:10],
-        "releases": releases,
+        "releases": for_tables(releases),
+        "all_releases": releases,
         "baselibs": {result["release"]: result["context"]["score_baselibs"] for result in results},
         "rounds": max(result["round"] for result in results),
         "sizes": [{"bytes": size, "label": summarise_results.size_label(size)}
@@ -214,34 +242,39 @@ def condense_run(run: Path) -> dict:
 def history(runs: list[dict], s_core: dict[str, str]) -> list[dict]:
     """How every release that was ever measured compares with the first one, oldest release first.
 
-    A run measures three releases only. But the first one is always among them, so every machine of every run has
+    Most runs measure three releases only. But the first one is always among them, so every machine of every run has
     compared its releases with the same one. That is why machines of different runs can be counted together here: every
     machine that has measured a release counts as one observation.
 
     Times in microseconds of different runs cannot be compared like this. One run may simply have got slower machines.
+
+    A step says what a release has changed against the one before it. It counts only machines that have measured both,
+    so it can be missing, and it is more exact than the difference between two changes.
     """
-    first = runs[0]["releases"][0]
-    changes: dict = {}  # {release: {configuration: [one logarithm for each machine]}}
+    first = runs[0]["all_releases"][0]
     dates: dict = {}  # {release: when it was measured for the first time}
     for run in runs:
-        if run["releases"][0] != first:
-            raise SystemExit(f"the run of {run['date']} compares with {run['releases'][0]} and not with {first}")
-        for release in run["releases"]:
+        if run["all_releases"][0] != first:
+            raise SystemExit(f"the run of {run['date']} compares with {run['all_releases'][0]} and not with {first}")
+        for release in run["all_releases"]:
             dates.setdefault(release, run["date"])
+    releases = sorted(dates, key=lambda version: [int(number) for number in version.split(".")])
+
+    changes: dict = {release: {} for release in releases}  # {release: {configuration: [a logarithm for each machine]}}
+    steps: dict = {release: {} for release in releases}
+    for run in runs:
+        neighbours = set(itertools.pairwise(releases)) & set(itertools.pairwise(run["all_releases"]))
         for machine in run["machines"]:
-            for configuration, by_release in machine["releases"].items():
-                for release, entry in by_release.items():
-                    if "p50_change" in entry:
-                        changes.setdefault(release, {}).setdefault(configuration, []).append(
-                            math.log1p(entry["p50_change"][0]))
-    entries = [{"release": first, "s_core": s_core.get(first, ""), "measured": dates[first],
-                "machines": sum(len(run["machines"]) for run in runs), "change": {}}]
-    for release in sorted(changes, key=lambda version: [int(number) for number in version.split(".")]):
-        by_configuration = changes[release]
-        entries.append({"release": release, "s_core": s_core.get(release, ""), "measured": dates[release],
-                        "machines": max(map(len, by_configuration.values())),
-                        "change": {name: interval(values) for name, values in by_configuration.items()}})
-    return entries
+            for configuration, by_release in machine["changes"].items():
+                for before, release in itertools.pairwise(run["all_releases"]):
+                    change, step = by_release[release]
+                    changes[release].setdefault(configuration, []).append(change)
+                    if (before, release) in neighbours:
+                        steps[release].setdefault(configuration, []).append(step)
+    return [{"release": release, "s_core": s_core.get(release, ""), "measured": dates[release],
+             "machines": sum(len(run["machines"]) for run in runs if release in run["all_releases"]),
+             "change": {name: interval(values) for name, values in changes[release].items()},
+             "step": {name: interval(values) for name, values in steps[release].items()}} for release in releases]
 
 
 # --- numbers in the text ----------------------------------------------------------------------------
@@ -409,14 +442,24 @@ def calculate(raw: Path, last: str | None = None) -> dict:
     folders = sorted(path for path in raw.iterdir() if path.is_dir() and (last is None or path.name <= last))
     runs = [condense_run(folder) for folder in folders]
     page = runs[-1]
-    page["history"] = history(runs, {release.label: release.s_core for release in ab.read_versions()})
+    s_core = {release.label: release.s_core for release in ab.read_versions()}
+    page["history"] = history(runs, s_core)
     page["text"] = text_values(page)
+    # What this run alone says about all its releases is for the results log and not for the page.
+    page["this_run"] = history([page], s_core)
+    for machine in page["machines"]:
+        del machine["changes"]
     return page
+
+
+def page_data(page: dict) -> dict:
+    """The part of calculate() that the page needs."""
+    return {key: value for key, value in page.items() if key not in ("all_releases", "this_run")}
 
 
 def write(page: dict) -> None:
     """Writes the data file of the page, and the numbers in the README."""
-    text = json.dumps(page, indent=1, ensure_ascii=False)
+    text = json.dumps(page_data(page), indent=1, ensure_ascii=False)
     (DATA / "results.json").write_text(text + "\n", encoding="utf-8")
     # The same data as a script, so that the page also works when it is opened as a file.
     (DATA / "results.js").write_text(f"window.RESULTS = {text};\n", encoding="utf-8")

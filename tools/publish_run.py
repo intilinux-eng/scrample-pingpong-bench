@@ -42,6 +42,21 @@ def newest_change(page: dict) -> str:
     return "\n".join(summarise_results.markdown_table(["Round trip", f"{newest} against {before}", "in words"], rows))
 
 
+def every_release(page: dict) -> str:
+    """All releases of a run that has more of them than the other tables show. Empty for the usual run with three."""
+    if len(page["all_releases"]) <= len(page["releases"]):
+        return ""
+    first, *others = page["this_run"]
+    tables = []
+    for key, title in (("change", f"against {first['release']}"), ("step", "against the release before")):
+        rows = [[f"{entry['release']}{f' (S-CORE {name})' if (name := entry['s_core']) else ''}",
+                 *(ab.describe_interval(entry[key][configuration]) for configuration in ab.CONFIGURATIONS
+                   if configuration in entry[key])] for entry in others]
+        columns = [name for configuration, name in ab.CONFIGURATIONS.items() if configuration in others[0][key]]
+        tables += summarise_results.markdown_table(["Release", *(f"{name}, {title}" for name in columns)], rows)
+    return "\n".join(["Every release of this run, all machines together:", "", *tables, ""])
+
+
 def explanation(page: dict) -> str:
     """What someone has to know who sees nothing but the two tables."""
     return (f"{len(page['machines'])} machines with the same processor, {page['machines'][0]['context']['cpu_model']}, "
@@ -69,7 +84,7 @@ def pull_request(page: dict, run_url: str | None) -> str:
     look = "Do the numbers look plausible? A big change deserves a second run and a look at the changes in mw::com."
     after = f"After the merge the [results page]({PAGE_URL}) shows this run, and a GitHub release keeps its raw files."
     lines = [title, "", reason, "", newest_change(page), results_page.summary(page), "", explanation(page), "",
-             "### Before you merge", "", look, "", check, "", after]
+             every_release(page) + "### Before you merge", "", look, "", check, "", after]
     if run_url:
         lines += ["", f"Measured by [this run]({run_url}) of the workflow `measure`."]
     return "\n".join(lines)
@@ -80,7 +95,8 @@ def notes(page: dict, run: str) -> str:
     title = f"communication {page['releases'][-1]}, measured on {page['text']['date']}"
     more = (f"The [results page]({PAGE_URL}) explains all this with charts. The attached archive has everything that "
             f"was measured. It is the same as `site/data/raw/{run}` in the repository.")
-    return "\n".join([title, "", newest_change(page), results_page.summary(page), "", explanation(page), "", more])
+    return "\n".join([title, "", newest_change(page), results_page.summary(page), "", explanation(page), "",
+                      every_release(page) + more])
 
 
 def log_entry(page: dict, run: str, run_url: str | None) -> str:
@@ -92,7 +108,7 @@ def log_entry(page: dict, run: str, run_url: str | None) -> str:
     s_core = {entry["release"]: entry["s_core"] for entry in page["history"]}
     facts = {
         "Releases": "; ".join(f"{release}{f' (S-CORE {s_core[release]})' if s_core[release] else ''} "
-                              f"with score_baselibs {page['baselibs'][release]}" for release in page["releases"]),
+                              f"with score_baselibs {page['baselibs'][release]}" for release in page["all_releases"]),
         "Benchmark": f"commit `{context['commit']}`",
         "Machines": f"{len(machines)} of GitHub's ARM64 machines: {context['num_cpus']} CPUs, {context['cpu_model']}",
         "Kernel": f"{', '.join(kernels)}, isolated CPUs: {context['cpus_isolated']}",
@@ -106,8 +122,8 @@ def log_entry(page: dict, run: str, run_url: str | None) -> str:
     }
     lines = [f"## {page['date']}, {len(machines)} × {context['cpu_model']}: communication {others[-1]}", "",
              "| | |", "|---|---|", *(f"| {name} | {value} |" for name, value in facts.items()), "",
-             "What the newest release has changed, all machines together:", "", newest_change(page),
-             "The median of the times of all machines, and the range of their changes:", "",
+             every_release(page) + "What the newest release has changed, all machines together:", "",
+             newest_change(page), "The median of the times of all machines, and the range of their changes:", "",
              results_page.summary(page), "",
              f"Each machine on its own, with the change against {first} and its 95 % confidence interval. In the last",
              "row every machine counts as one observation.", ""]

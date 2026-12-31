@@ -309,7 +309,7 @@ class ThisRepository(unittest.TestCase):
         page = results_page.calculate(results_page.DATA / "raw")
         advice = "The numbers do not come from the raw files. Run: tools/results_page.py"
         published = json.loads((results_page.DATA / "results.json").read_text(encoding="utf-8"))
-        self.assertEqual(published, json.loads(json.dumps(page)), advice)
+        self.assertEqual(published, json.loads(json.dumps(results_page.page_data(page))), advice)
         readme = results_page.README.read_text(encoding="utf-8")
         self.assertEqual(readme, results_page.fill_in(readme, page["text"]), advice)
 
