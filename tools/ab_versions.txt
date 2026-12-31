@@ -1,20 +1,5 @@
-# The versions of score_communication that have been measured, oldest first. That is the S-CORE module with mw::com.
+# Only on this branch: release 0.1.1 without and with one later commit of score_communication, instead of the releases.
 #
-# Each line: the version, the commit of this repository whose MODULE.bazel, .bazelrc and .bazelversion select it, and the
-# S-CORE release that contains it, if there is one. A dot stands for the files in the working tree. The benchmark itself
-# always comes from the working tree, so that every version is measured with the same code.
-#
-# A run of tools/ab.py takes three of them: the first one, the newest one and the one before it. When a new version comes
-# out, tools/new_release.py adds its line.
-
-0.1.1  118374c  v0.5.0-alpha
-0.1.2  b4bb3e4  v0.5.0-beta
-0.1.4  e8dbd9b
-0.2.0  83c51b6
-0.2.1  0aa48f3  v0.7.0
-0.3.0  c9605d8  v0.8.0
-0.4.0  077d269  v0.9.0
-0.5.0  5856d42
-0.6.0  6d03fb1  v0.10.0
-0.7.0  3aa4762  v1.0.0
-0.8.0  .
+# version  commit of this repository
+0.1.1           118374c
+0.1.1+7c2fbec6  c94cc85
