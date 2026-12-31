@@ -188,9 +188,9 @@ var PingPong = (function () {
   // Trend: how one value developed from release to release, compared with the first one, which is 100 %.
   //
   //   color    CSS variable of the line
-  //   points   [{label, sub, value, low, high, lines}], oldest first. `value` is 0.46 for 46 %, `low` and `high` are the
-  //            ends of its confidence interval. `sub` is written below the label where there is room, `lines` is the text
-  //            in the box with the exact values
+  //   points   [{label, sub, value, low, high, note, lines}], oldest first. `value` is 0.46 for 46 %, `low` and `high` are
+  //            the ends of its confidence interval. `sub` is written below the label where there is room, `note` right at
+  //            the dot, `lines` is the text in the box with the exact values
   //   aria     what a screen reader says
   // ---------------------------------------------------------------------------------------
   function trend(container, cfg) {
@@ -232,6 +232,13 @@ var PingPong = (function () {
     });
     el("text", { "class": "end-label", x: x(last), y: y(points[last].low) + 18, "text-anchor": "middle" }, svg)
       .textContent = Math.round(100 * points[last].value) + "\u00a0%";
+    // On the side of the dot where the line does not come from. The last point has the label with its value there.
+    points.forEach(function (p, i) {
+      if (!p.note || !i || i === last) return;
+      var below = p.value < points[i - 1].value;
+      el("text", { "class": "end-label", x: x(i), y: below ? y(p.low) + 18 : y(p.high) - 10, "text-anchor": "middle" }, svg)
+        .textContent = p.note;
+    });
 
     var area = el("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" }, svg);
     function hide() {
@@ -310,7 +317,7 @@ var PingPong = (function () {
     });
   }
 
-  // head: the titles of the columns. rows: arrays of text, one for each row.
+  // head: the titles of the columns. rows: arrays, one for each row, with text or {text, href} for a link.
   function table(node, caption, head, rows) {
     var t = h("table", null, node);
     if (caption) h("caption", caption, t);
@@ -319,7 +326,10 @@ var PingPong = (function () {
     var tb = h("tbody", null, t);
     rows.forEach(function (r) {
       var row = h("tr", null, tb);
-      r.forEach(function (c) { h("td", c, row); });
+      r.forEach(function (c) {
+        if (c.href) h("a", c.text, h("td", null, row)).href = c.href;
+        else h("td", c, row);
+      });
     });
   }
 

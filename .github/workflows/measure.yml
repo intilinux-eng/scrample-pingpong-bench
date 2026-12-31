@@ -27,10 +27,13 @@ on:
   # By hand: Actions > measure > Run workflow. The results become a pull request against the branch that you choose there.
   workflow_dispatch:
     inputs:
-      again:
-        description: Measure even if there is no new release
-        type: boolean
-        default: false
+      what:
+        description: What to measure
+        type: choice
+        options:
+          - a new release, if there is one
+          - the same releases again
+          - all releases
 
 permissions:
   contents: read
@@ -50,9 +53,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      # Without a branch for the results there is nothing to do. The release is empty if the same ones are measured again.
+      # Without a branch for the results there is nothing to do.
       branch: ${{ steps.look.outputs.branch }}
+      # The new release. Empty if none is new.
       release: ${{ steps.look.outputs.release }}
+      # What to compare, for tools/measure.sh. Empty for the usual three releases.
+      compare: ${{ steps.look.outputs.compare }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -60,25 +66,32 @@ jobs:
       - name: Look
         id: look
         env:
-          AGAIN: ${{ inputs.again }}
+          WHAT: ${{ inputs.what }}
         run: |
-          release="$(tools/new_release.py)"
-          if [[ -n "${release}" ]]; then
+          release=""
+          compare=""
+          branch="results/$(date --utc +%F)"
+          if [[ "${WHAT}" == "all releases" ]]; then
+            compare="all"
+          elif [[ "${WHAT}" != "the same releases again" ]]; then
+            release="$(tools/new_release.py)"
+            if [[ -z "${release}" ]]; then
+              echo "::notice::There is no new release."
+              exit 0
+            fi
             branch="results/communication-${release}"
-          elif [[ "${AGAIN}" == "true" ]]; then
-            branch="results/$(date --utc +%F)"
-          else
-            echo "::notice::There is no new release."
-            exit 0
           fi
           # The branch appears with the results and stays until they are merged. No need to measure again until then.
           if git ls-remote --exit-code --heads origin "refs/heads/${branch}" > /dev/null; then
             echo "::notice::Measured already. The results are on the branch ${branch} and wait to be merged."
             exit 0
           fi
-          echo "::notice::Measuring ${release:-the same releases again}."
-          echo "branch=${branch}" >> "${GITHUB_OUTPUT}"
-          echo "release=${release}" >> "${GITHUB_OUTPUT}"
+          echo "::notice::Measuring ${release:-${WHAT}}."
+          {
+            echo "branch=${branch}"
+            echo "release=${release}"
+            echo "compare=${compare}"
+          } >> "${GITHUB_OUTPUT}"
 
   measure:
     # Without a name of its own. GitHub shows "measure (1)" and so on, and in the weeks without a new release "measure".
@@ -92,7 +105,7 @@ jobs:
         # all of them show is not. At least three are needed. Six, because one or two may have another processor.
         machine: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
+    timeout-minutes: 240  # half an hour for the usual three releases, but about eight minutes for each if it is all of them
     steps:
       - name: Does this machine have the reference processor?
         id: cpu
@@ -120,8 +133,8 @@ jobs:
           RELEASE: ${{ needs.look.outputs.release }}
         run: tools/new_release.py --use "${RELEASE}"
 
-      # Release 0.1.1 links an x86-64 libacl on every machine. This makes it use the one of the system.
-      - name: Use the system's libacl for release 0.1.1
+      # The first releases link an x86-64 libacl on every machine. This makes them use the one of the system.
+      - name: Use the system's libacl for the first releases
         if: steps.cpu.outputs.reference
         run: |
           sudo apt-get update --quiet
@@ -131,8 +144,10 @@ jobs:
 
       - name: Measure
         if: steps.cpu.outputs.reference
+        env:
+          COMPARE: ${{ needs.look.outputs.compare }}
         run: |
-          tools/measure.sh results
+          tools/measure.sh results ${COMPARE:+"${COMPARE}"}
           { echo "## Machine ${{ matrix.machine }}"; cat results/tables.md; } >> "${GITHUB_STEP_SUMMARY}"
 
       # always(): if the measurement fails, its log is what one needs. It is in there as well.

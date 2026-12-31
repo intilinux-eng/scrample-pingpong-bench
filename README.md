@@ -15,9 +15,9 @@ messages from 64 B to 10 MiB. Every new release is measured automatically and co
 
 | Round trip | 0.1.1 | 0.7.0 | 0.8.0 | 0.8.0 against 0.1.1 | without mw::com |
 |---|---|---|---|---|---|
-| One process, sleeping | 18.1 µs | 16.8 µs | 16.6 µs | −9.8 … −6.4 % | 13.7 µs |
-| Two processes, sleeping | 24.6 µs | 22.3 µs | 22.6 µs | −9.8 … −4.6 % | 18.1 µs |
-| Two processes, polling | 2.30 µs | 1.05 µs | 1.06 µs | −55.7 … −52.6 % | 0.34 µs |
+| One process, sleeping | 18.6 µs | 17.2 µs | 17.1 µs | −9.9 … −5.7 % | 14.3 µs |
+| Two processes, sleeping | 23.6 µs | 22.6 µs | 22.3 µs | −7.9 … −5.3 % | 18.8 µs |
+| Two processes, polling | 2.29 µs | 1.08 µs | 1.10 µs | −54.5 … −50.7 % | 0.30 µs |
 
 <!--/-->
 
@@ -26,11 +26,13 @@ S-CORE module with mw::com. <!--=s-core-->S-CORE v0.5.0-alpha contains 0.1.1, v1
 
 - **The size does not matter.** 10 MiB take as long as 64 B, within <!--=spread-->1 %<!--/-->. mw::com does not send the data,
   it only says where in shared memory it is. An application that writes 10 MiB and copies them back needs
-  <!--=copying-->702 µs<!--/--> instead of <!--=sleeping-->22.6 µs<!--/-->.
-- **Waking up takes longer than the message.** Programs that sleep need more than <!--=times-slower-->21<!--/--> times as long
-  as programs that poll. Most of that is Linux, mw::com adds only <!--=added-->4.55 µs<!--/-->.
-- **The releases got faster,** by <!--=saved-->1.2 to 2.0 µs<!--/--> for a round trip since 0.1.1.
-- **The newest one,** <!--=newest-->0.8.0<!--/-->, compared with <!--=before-->0.7.0<!--/-->: <!--=newest-step-->0.7 % faster in one process that sleeps, no difference shown in two processes that sleep and in two processes that poll<!--/-->.
+  <!--=copying-->606 µs<!--/--> instead of <!--=sleeping-->22.3 µs<!--/-->.
+- **Waking up takes longer than the message.** Programs that sleep need more than <!--=times-slower-->20<!--/--> times as long
+  as programs that poll. Most of that is Linux, mw::com adds only <!--=added-->3.53 µs<!--/-->.
+- **The releases got faster,** by <!--=saved-->1.2 to 1.5 µs<!--/--> for a round trip since 0.1.1.
+  Most of it comes from [three changes](https://intilinux-eng.github.io/scrample-pingpong-bench/#releases) in 0.1.2, 0.2.0
+  and 0.3.0: mw::com now works out an address in shared memory once, and not again and again.
+- **The newest one,** <!--=newest-->0.8.0<!--/-->, compared with <!--=before-->0.7.0<!--/-->: <!--=newest-step-->0.5 % faster in one process that sleeps, no difference shown in two processes that sleep and in two processes that poll<!--/-->.
 
 The times are medians. **Sleeping:** the receiver does nothing until Linux wakes it up. **Polling:** it looks for a message all
 the time, which keeps a CPU busy. **In percent:** the smallest and the largest change on a machine. **Without mw::com:** the
@@ -43,7 +45,7 @@ the pong. The two are separate programs, or two threads of the same program ("on
 
 | | |
 |---|---|
-| **Machines** | <!--=count-->5<!--/--> virtual machines of GitHub ([`ubuntu-24.04-arm`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)), all with the same hardware |
+| **Machines** | <!--=count-->6<!--/--> virtual machines of GitHub ([`ubuntu-24.04-arm`](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)), all with the same hardware |
 | **Processor** | Arm Neoverse N2 (Azure Cobalt 100), 4 cores, no hyper-threads |
 | **Caches** | per core: 64 KiB L1 data, 64 KiB L1 instructions, 1 MiB L2. Shared: 128 MiB L3 |
 | **Memory** | 16 GB |
@@ -51,11 +53,11 @@ the pong. The two are separate programs, or two threads of the same program ("on
 | **Compiler** | <!--=compiler-->GCC 13.3<!--/-->, `-c opt` |
 | **Settings** | on CPUs 2 and 3, not isolated. Sleeping: `SCHED_FIFO` 99, locked memory. Polling: normal scheduler |
 | **Messages** | 64 B, 512 B, 4 KiB, 32 KiB, 256 KiB, 2 MiB, 10 MiB |
-| **Repetitions** | <!--=rounds-->12<!--/--> rounds. Each one measures all three releases, in changing order, with over <!--=trips-->22 000<!--/--> round trips per size |
+| **Repetitions** | <!--=rounds-->12<!--/--> rounds. Each one measures every release, in changing order, with over <!--=trips-->23 000<!--/--> round trips per size |
 | **Date** | <!--=date-->31 December 2026<!--/--> |
 
 - **The differences between the releases are solid.** They ran the same benchmark in turns on the same machine, and
-  <!--=machines-->five<!--/--> machines did that on their own.
+  <!--=machines-->six<!--/--> machines did that on their own.
 - **The times are a rough guide.** Virtual machines share a computer with others, and your board is a different one.
 - **The worst case is not measured.** That needs a computer that does nothing else, prepared for real time.
 

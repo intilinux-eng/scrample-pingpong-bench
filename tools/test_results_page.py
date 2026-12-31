@@ -186,11 +186,61 @@ class History(PublishedFiles):
         # The same as it was before the second run.
         self.assertEqual(results_page.calculate(self.data / "raw", last="2026-12-30")["releases"], ["0.1.1", "0.7.0"])
 
+    def test_a_step_counts_only_machines_with_both_releases(self):
+        # The first run has skipped 0.6.0, so it does not know what 0.7.0 has changed. The second one does.
+        self.write_run("2026-12-30", 0.5, 0.5, 0.5)
+        self.write_run("2027-01-04", 0.3, 0.3, 0.3, releases=("0.1.1", "0.6.0", "0.7.0"))
+        first, middle, newest = results_page.calculate(self.data / "raw")["history"]
+        self.assertEqual((first["step"], middle["machines"], newest["machines"]), ({}, 3, 6))
+        self.assertEqual(middle["step"]["split-polling"], [-0.4, -0.4, -0.4])
+        self.assertEqual(newest["step"]["split-polling"], [-0.5, -0.5, -0.5])  # from 0.6 to 0.3, in the second run only
+        self.assertGreater(newest["change"]["split-polling"][0], -0.7)  # 0.5 and 0.3, from both runs
+
+    def test_a_step_is_missing_if_no_run_has_both_releases(self):
+        self.write_run("2026-12-30", 0.5, 0.5, 0.5, releases=("0.1.1", "0.7.0"))
+        self.write_run("2027-01-04", 0.6, 0.6, 0.6, releases=("0.1.1", "0.6.0"))
+        history = results_page.calculate(self.data / "raw")["history"]
+        self.assertEqual([list(entry["step"]) for entry in history], [[], list(CONFIGURATIONS), []])
+
+    def test_a_run_with_all_releases_shows_three_in_the_tables(self):
+        self.write_run("2026-12-30", 0.5, 0.5, 0.5, releases=("0.1.1", "0.2.0", "0.6.0", "0.7.0", "0.10.0"))
+        page = results_page.calculate(self.data / "raw")
+        self.assertEqual(page["releases"], ["0.1.1", "0.7.0", "0.10.0"])
+        self.assertEqual(list(page["machines"][0]["releases"]["split-polling"]), ["0.1.1", "0.7.0", "0.10.0"])
+        self.assertEqual([entry["release"] for entry in page["history"]],
+                         ["0.1.1", "0.2.0", "0.6.0", "0.7.0", "0.10.0"])
+        self.assertEqual([entry["step"].get("split-polling", [None])[0] for entry in page["history"]],
+                         [None, -0.4, 0.0, 0.0, -0.166667])
+        self.assertNotIn("changes", results_page.page_data(page)["machines"][0])
+
     def test_a_run_without_the_first_release_is_refused(self):
         self.write_run("2026-12-30", 0.6, 0.6, 0.6)
         self.write_run("2027-01-04", 0.5, 0.5, 0.5, releases=("0.7.0", "0.8.0"))
         with self.assertRaisesRegex(SystemExit, "compares with 0.7.0 and not with 0.1.1"):
             results_page.calculate(self.data / "raw")
+
+
+class SingleChanges(PublishedFiles):
+    """Changes of mw::com that were measured on their own."""
+
+    def test_a_change_is_compared_with_the_state_right_before_it(self):
+        self.write_run("2026-12-30", 0.5, 0.5, 0.5)
+        folder = self.data / "changes" / "218-and-268"
+        folder.mkdir(parents=True)
+        for number in (1, 2, 3):
+            # From one state to the next: 1.0, 0.6, 0.6 and 0.3 times the time.
+            machine = write_machine(self.root / f"measured-{number}", 0.3,
+                                    releases=("406aaef0", "8aa05cde", "0.2.1", "ec30cd28"))
+            (machine / "releases.json").rename(folder / f"machine-{number}.json")
+        page = results_page.calculate(self.data / "raw")
+        first, second = page["changes"]  # there are no results for the third one here
+        self.assertEqual((first["name"], first["release"], first["machines"]), ("#218", "0.2.0", 3))
+        self.assertEqual(first["change"]["split-polling"], [-0.4, -0.4, -0.4])
+        self.assertEqual((second["name"], second["change"]["split-handler"]), ("#268", [-0.5, -0.5, -0.5]))
+        # They are not releases, so they are not in the chart with all releases.
+        self.assertEqual([entry["release"] for entry in page["history"]], ["0.1.1", "0.7.0"])
+        # Two changes that together are 0.3 times the time, but the newest release needs 0.5 times the time.
+        self.assertAlmostEqual(results_page.share_of_changes(page), 1.74, places=2)
 
 
 class Text(PublishedFiles):
@@ -215,8 +265,8 @@ class Text(PublishedFiles):
 
         def sentence(single: float, split: float, polling: float) -> str:
             steps = zip(CONFIGURATIONS, (single, split, polling), strict=True)
-            releases = {name: {"0.8.0": {"p50_step": [step, step - 0.01, step + 0.01]}} for name, step in steps}
-            return results_page.newest_step({"releases": ["0.8.0"], "all_machines": {"releases": releases}})
+            history = [{"step": {}}, {"step": {name: [step, step - 0.01, step + 0.01] for name, step in steps}}]
+            return results_page.newest_step({"history": history})
 
         self.assertEqual(sentence(-0.02, 0.0, 0.0), "2.0 % faster in one process that sleeps, no difference shown "
                                                     "in two processes that sleep and in two processes that poll")
@@ -277,13 +327,25 @@ class PublishRun(PublishedFiles):
         self.write_run("2026-12-30", 0.6, 0.6, 0.6)
         text = self.publish(0.6, 0.6, 0.6)
         self.assertTrue((self.data / "raw" / "2026-12-30-2" / "machine-3" / "releases.json").is_file())
-        # It has the date of the first run, so it still counts as the first time.
-        self.assertTrue(text.startswith("Results for communication 0.7.0\n"), text)
+        self.assertTrue(text.startswith("New results of 2026-12-30\n\ncommunication 0.7.0 was measured again."), text)
 
     def test_the_same_release_again_later(self):
         self.write_run("2026-12-30", 0.6, 0.6, 0.6)
         text = self.publish(0.6, 0.6, 0.6, date="2027-01-04T10:00:00")
         self.assertTrue(text.startswith("New results of 2027-01-04\n\ncommunication 0.7.0 was measured again."), text)
+
+    def test_a_run_with_all_releases(self):
+        self.write_run("2026-12-30", 0.6, 0.6, 0.6)
+        text = self.publish(0.5, 0.5, 0.5, releases=("0.1.1", "0.2.0", "0.6.0", "0.7.0"), date="2027-01-04T10:00:00")
+        self.assertTrue(text.startswith("Results for communication 0.1.1 to 0.7.0\n\nOne run with all these"), text)
+        log = self.log.read_text(encoding="utf-8")
+        self.assertIn("## 2027-01-04, 3 × Test CPU: communication 0.1.1 to 0.7.0\n", log)
+        for written in (text, log):
+            tables = written.split("All 4 releases of this run")[1]
+            against_the_first, against_the_one_before = tables.split("What each release has changed")[:2]
+            row = "| 0.6.0 | " + " | ".join(["−40.0 % (−40.0 … −40.0)"] * 3) + " |"
+            self.assertIn(row, against_the_first)
+            self.assertIn(row.replace("−40.0 % (−40.0 … −40.0)", "≈ 0.0 % (0.0 … 0.0)"), against_the_one_before)
 
     def test_nothing_is_left_of_a_run_that_cannot_be_published(self):
         self.write_run("2026-12-30", 0.6, 0.6, 0.6)
@@ -309,7 +371,7 @@ class ThisRepository(unittest.TestCase):
         page = results_page.calculate(results_page.DATA / "raw")
         advice = "The numbers do not come from the raw files. Run: tools/results_page.py"
         published = json.loads((results_page.DATA / "results.json").read_text(encoding="utf-8"))
-        self.assertEqual(published, json.loads(json.dumps(page)), advice)
+        self.assertEqual(published, json.loads(json.dumps(results_page.page_data(page))), advice)
         readme = results_page.README.read_text(encoding="utf-8")
         self.assertEqual(readme, results_page.fill_in(readme, page["text"]), advice)
 

@@ -67,8 +67,20 @@ Structures in shared memory are reached through offset pointers (next section), 
 arithmetic on every access. To keep that off the hot path, skeletons and proxies resolve them once,
 when the service is offered or the proxy is created, into "local views" with ordinary pointers.
 
-Local views are not in 0.1.1, and most of the speed-up since then seems to come from them. A `perf` profile of the
-benchmark with polling, which leaves only the data path, shows where the time went:
+It was not always like that. Polling got more than twice as fast from 0.1.1 to 0.8.0, and three changes made most of the
+difference. Each of them saves work with offset pointers:
+
+| Change | In release | What it does | Round trip with polling |
+|---|---|---|---|
+| [7c2fbec6](https://github.com/eclipse-score/communication/commit/7c2fbec6db780ffb08d19849a7f5250f479e2b0e) | 0.1.2 | For every mark in the transaction log ([below](#built-to-survive-crashes)) the same entry was looked up three times. Now it is once | −10.5 % (−13.3 … −7.7) |
+| [#218](https://github.com/eclipse-score/communication/pull/218) | 0.2.0 | Local views for the status words of the slots | −27.5 % (−29.8 … −25.2) |
+| [#268](https://github.com/eclipse-score/communication/pull/268) | 0.3.0 | Local views for the transaction log | −19.2 % (−20.9 … −17.4) |
+
+These numbers are not taken from the releases, which have hundreds of other changes. The code right before and right after
+each of the three was measured on its own ([how](06-comparing-releases.md#down-to-a-single-change),
+[results](results-log.md)).
+
+A `perf` profile of the benchmark with polling, which leaves only the data path, shows the same from another side:
 
 | `score_communication` | S-CORE | Time in offset-pointer functions | Time in local-view classes |
 |---|---|---|---|
@@ -76,9 +88,8 @@ benchmark with polling, which leaves only the data path, shows where the time we
 | 0.6.0 | v0.10.0 | 2 % | 38 % |
 | 0.7.0 | v1.0.0 | 0 % | 42 % |
 
-(The profile was taken on x86-64. It shows shares, not times.) The [run of 30 December 2026](results-log.md) on ARM64 fits:
-from 0.1.1 to 0.7.0 a round trip got 1.2 µs shorter in two processes, no matter whether they poll or sleep, and 1.6 µs shorter
-in one process. So the data path got faster, and the wake-up did not.
+(The profile was taken on x86-64. It shows shares, not times.) In microseconds, programs that sleep have gained about as much as
+programs that poll. So the data path got faster, and the wake-up did not.
 [06](06-comparing-releases.md#finding-out-where-a-difference-comes-from) compares the configurations.
 
 ### It is not a queue

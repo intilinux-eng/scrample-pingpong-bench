@@ -42,6 +42,27 @@ def newest_change(page: dict) -> str:
     return "\n".join(summarise_results.markdown_table(["Round trip", f"{newest} against {before}", "in words"], rows))
 
 
+def subject(page: dict) -> str:
+    """What a run is about, for titles: the newest release, or from which one to which one if it has many of them."""
+    first, *_, newest = page["all_releases"]
+    return f"communication {newest}" if len(page["all_releases"]) <= 3 else f"communication {first} to {newest}"
+
+
+def every_release(page: dict) -> str:
+    """All releases of a run that has more of them than the other tables show. Empty for the usual run with three."""
+    if len(page["all_releases"]) <= len(page["releases"]):
+        return ""
+    first, *others = page["this_run"]
+    columns = {name: words.capitalize() for name, words in ab.CONFIGURATIONS.items() if name in others[0]["change"]}
+    lines = []
+    for key, title in (("change", f"All {len(page['all_releases'])} releases of this run, against {first['release']}:"),
+                       ("step", "What each release has changed, against the one before it:")):
+        rows = [[f"{entry['release']}{f' (S-CORE {name})' if (name := entry['s_core']) else ''}",
+                 *(ab.describe_interval(entry[key][configuration]) for configuration in columns)] for entry in others]
+        lines += [title, "", *summarise_results.markdown_table(["Release", *columns.values()], rows)]
+    return "\n".join([*lines, ""])
+
+
 def explanation(page: dict) -> str:
     """What someone has to know who sees nothing but the two tables."""
     return (f"{len(page['machines'])} machines with the same processor, {page['machines'][0]['context']['cpu_model']}, "
@@ -53,9 +74,10 @@ def explanation(page: dict) -> str:
 def pull_request(page: dict, run_url: str | None) -> str:
     """Title and text of the pull request with this run."""
     newest = page["releases"][-1]
-    is_new = any(entry["release"] == newest and entry["measured"] == page["date"] for entry in page["history"])
-    if is_new:
-        title = f"Results for communication {newest}"
+    title = f"Results for {subject(page)}"
+    if len(page["all_releases"]) > len(page["releases"]):
+        reason = "One run with all these releases shows which of them has changed what."
+    elif newest in page["new_releases"]:
         reason = f"communication {newest} is out, and this is how it compares."
     else:
         title = f"New results of {page['date']}"
@@ -69,7 +91,7 @@ def pull_request(page: dict, run_url: str | None) -> str:
     look = "Do the numbers look plausible? A big change deserves a second run and a look at the changes in mw::com."
     after = f"After the merge the [results page]({PAGE_URL}) shows this run, and a GitHub release keeps its raw files."
     lines = [title, "", reason, "", newest_change(page), results_page.summary(page), "", explanation(page), "",
-             "### Before you merge", "", look, "", check, "", after]
+             every_release(page) + "### Before you merge", "", look, "", check, "", after]
     if run_url:
         lines += ["", f"Measured by [this run]({run_url}) of the workflow `measure`."]
     return "\n".join(lines)
@@ -77,10 +99,11 @@ def pull_request(page: dict, run_url: str | None) -> str:
 
 def notes(page: dict, run: str) -> str:
     """Title and text of the GitHub release with the raw files of this run."""
-    title = f"communication {page['releases'][-1]}, measured on {page['text']['date']}"
+    title = f"{subject(page)}, measured on {page['text']['date']}"
     more = (f"The [results page]({PAGE_URL}) explains all this with charts. The attached archive has everything that "
             f"was measured. It is the same as `site/data/raw/{run}` in the repository.")
-    return "\n".join([title, "", newest_change(page), results_page.summary(page), "", explanation(page), "", more])
+    return "\n".join([title, "", newest_change(page), results_page.summary(page), "", explanation(page), "",
+                      every_release(page) + more])
 
 
 def log_entry(page: dict, run: str, run_url: str | None) -> str:
@@ -92,7 +115,7 @@ def log_entry(page: dict, run: str, run_url: str | None) -> str:
     s_core = {entry["release"]: entry["s_core"] for entry in page["history"]}
     facts = {
         "Releases": "; ".join(f"{release}{f' (S-CORE {s_core[release]})' if s_core[release] else ''} "
-                              f"with score_baselibs {page['baselibs'][release]}" for release in page["releases"]),
+                              f"with score_baselibs {page['baselibs'][release]}" for release in page["all_releases"]),
         "Benchmark": f"commit `{context['commit']}`",
         "Machines": f"{len(machines)} of GitHub's ARM64 machines: {context['num_cpus']} CPUs, {context['cpu_model']}",
         "Kernel": f"{', '.join(kernels)}, isolated CPUs: {context['cpus_isolated']}",
@@ -104,10 +127,10 @@ def log_entry(page: dict, run: str, run_url: str | None) -> str:
         "Raw data": ", ".join(f"[machine {number}](../site/data/raw/{run}/machine-{number})"
                               for number in range(1, len(machines) + 1)),
     }
-    lines = [f"## {page['date']}, {len(machines)} × {context['cpu_model']}: communication {others[-1]}", "",
+    lines = [f"## {page['date']}, {len(machines)} × {context['cpu_model']}: {subject(page)}", "",
              "| | |", "|---|---|", *(f"| {name} | {value} |" for name, value in facts.items()), "",
-             "What the newest release has changed, all machines together:", "", newest_change(page),
-             "The median of the times of all machines, and the range of their changes:", "",
+             every_release(page) + "What the newest release has changed, all machines together:", "",
+             newest_change(page), "The median of the times of all machines, and the range of their changes:", "",
              results_page.summary(page), "",
              f"Each machine on its own, with the change against {first} and its 95 % confidence interval. In the last",
              "row every machine counts as one observation.", ""]

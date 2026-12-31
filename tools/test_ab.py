@@ -195,13 +195,17 @@ class Build(unittest.TestCase):
         module_file = (ab.ROOT / "MODULE.bazel").read_text(encoding="utf-8")
         self.assertEqual((newest.label, newest.commit), (ab.pinned_version(module_file, "score_communication"), "."))
 
-    def test_a_run_takes_the_first_and_the_two_newest_releases(self):
-        def chosen(count: int) -> list[str]:
+    def test_which_releases_a_run_takes(self):
+        def chosen(count: int, *names: str) -> str:
             releases = [ab.Release(label, "abc1234") for label in "ABCDE"[:count]]
             with mock.patch.object(ab, "read_versions", lambda: releases):
-                return [release.label for release in ab.releases_to_measure()]
+                return "".join(release.label for release in ab.choose_releases(list(names)))
 
-        self.assertEqual([chosen(count) for count in (2, 3, 5)], [["A", "B"], ["A", "B", "C"], ["A", "D", "E"]])
+        self.assertEqual([chosen(count) for count in (2, 3, 5)], ["AB", "ABC", "ADE"])
+        self.assertEqual(chosen(5, "all"), "ABCDE")
+        self.assertEqual(chosen(5, "D", "B"), "BD")  # always in the order of the list, so the oldest is the reference
+        with self.assertRaisesRegex(SystemExit, "does not have X"):
+            chosen(5, "A", "X")
 
     def test_a_path_is_not_a_label(self):
         # prepare_sources() replaces the folder that carries the label.

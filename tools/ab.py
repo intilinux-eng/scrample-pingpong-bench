@@ -17,8 +17,9 @@
     tools/ab.py run                         measure them in alternated rounds, results in ab/runs/<time>/
     tools/ab.py compare ab/runs/<time>      print tables with confidence intervals
 
-The three are the first release of the list, the newest one and the one before it. docs/06-comparing-releases.md
-explains the method and how to read the tables.
+The three are the first release of the list, the newest one and the one before it. build and run also take other ones,
+for example "tools/ab.py build 0.1.1 0.6.0", or "all". docs/06-comparing-releases.md explains the method and how to read
+the tables.
 """
 
 import argparse
@@ -85,14 +86,21 @@ def read_versions() -> list[Release]:
     return [Release(check_label(words[0]), *words[1:]) for words in versions]
 
 
-def releases_to_measure() -> list[Release]:
-    """The first release, the one before the newest, and the newest. The first one is the reference.
+def choose_releases(names: list[str]) -> list[Release]:
+    """The releases with these names, oldest first. The first one is the reference. ["all"] stands for the whole list.
 
-    A run would take longer with every release if it measured all of them. These three are enough. The one before the
-    newest shows what the newest has changed. And because the first one is in every run, all runs can be compared
-    through it, see history() in tools/results_page.py.
+    Without names: the first release, the one before the newest, and the newest. A run with all of them takes longer
+    with every release, and usually these three are enough. The one before the newest shows what the newest has changed.
+    And because the first one is in every run, all runs can be compared through it, see history() in results_page.py.
     """
     versions = read_versions()
+    if names == ["all"]:
+        return versions
+    if names:
+        unknown = sorted(set(names) - {release.label for release in versions})
+        if unknown:
+            raise SystemExit(f"{VERSIONS_FILE} does not have {', '.join(unknown)}")
+        return [release for release in versions if release.label in names]
     return versions if len(versions) <= 3 else [versions[0], *versions[-2:]]
 
 
@@ -124,12 +132,12 @@ def prepare_sources(label: str, commit: str) -> Path:
     return tree
 
 
-def build(_args: argparse.Namespace) -> None:
+def build(args: argparse.Namespace) -> None:
     """Compiles the benchmark once for each release. ab/bin/<label>/ gets the executable and what it was made from."""
     harness = git("rev-parse", "--short", "HEAD").decode().strip()
     if git("status", "--porcelain", "--", str(BENCHMARK_DIR)):
         harness += "-modified"
-    for label, commit, _ in releases_to_measure():
+    for label, commit, _ in choose_releases(args.releases):
         tree = prepare_sources(label, commit)
         module_file = (tree / "MODULE.bazel").read_text(encoding="utf-8")
         context = {"commit": harness, **{module: pinned_version(module_file, module) for module in S_CORE_MODULES}}
@@ -165,14 +173,14 @@ def schedule(labels: list[str], rounds: int) -> list[list[str]]:
     return orders
 
 
-def find_binaries(given: list[str] | None) -> dict[str, Path]:
+def find_binaries(given: list[str] | None, names: list[str]) -> dict[str, Path]:
     """{label: executable}, from --binary if it was given and from ab/bin/ otherwise."""
     if given:
         pairs = [text.partition("=") for text in given]
         if any(not (label and path) for label, _, path in pairs):
             raise SystemExit("--binary needs <label>=<path>")
         return {check_label(label): Path(path).resolve() for label, _, path in pairs}
-    return {release.label: AB / "bin" / release.label / TARGET for release in releases_to_measure()}
+    return {release.label: AB / "bin" / release.label / TARGET for release in choose_releases(names)}
 
 
 def wait_until_idle(limit_s: float) -> None:
@@ -189,12 +197,12 @@ def wait_until_idle(limit_s: float) -> None:
 def run(args: argparse.Namespace) -> None:
     """Measures all releases, round after round. Every measurement is a run of run_benchmark.sh with one result file:
     <results>/<configuration>/<label>/round-<number>.json"""
-    binaries = find_binaries(args.binary)
+    binaries = find_binaries(args.binary, args.releases)
     if len(binaries) < 2:
         raise SystemExit("nothing to compare: at least two binaries are needed")
     for path in binaries.values():
         if not path.is_file():
-            raise SystemExit(f"{path} is missing, run: tools/ab.py build")
+            raise SystemExit(f"{path} is missing, run: tools/ab.py build {' '.join(args.releases)}")
     if args.rounds % (2 * len(binaries)):
         summarise_results.warn(f"the order is balanced only after a multiple of {2 * len(binaries)} rounds")
 
@@ -393,10 +401,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
 
-    command = commands.add_parser("build", help="compile three releases of tools/ab_versions.txt")
+    def add_releases(command: argparse.ArgumentParser) -> None:
+        command.add_argument("releases", nargs="*", metavar="RELEASE", help="from tools/ab_versions.txt, or: all "
+                             "(default: the first one, the one before the newest, and the newest)")
+
+    command = commands.add_parser("build", help="compile releases of tools/ab_versions.txt")
+    add_releases(command)
     command.set_defaults(function=build)
 
     command = commands.add_parser("run", help="measure the releases in alternated rounds")
+    add_releases(command)
     command.add_argument("--rounds", type=int, default=12,
                          help="default: 12, about a quarter of an hour for three releases")
     command.add_argument("--config", action="append", choices=CONFIGURATIONS,
