@@ -11,6 +11,105 @@ How to read the numbers:
 - **Times in microseconds are a rough guide.** Another kind of machine gives other times.
 - **The slowest round trips mean nothing.** The machines are virtual and share a computer with others, who can cause them.
 
+## 2026-12-31, 6 × Arm Neoverse N2: communication 0.1.1 to 0.8.0
+
+| | |
+|---|---|
+| Releases | 0.1.1 (S-CORE v0.5.0-alpha) with score_baselibs 0.1.3; 0.1.2 (S-CORE v0.5.0-beta) with score_baselibs 0.2.2; 0.1.4 with score_baselibs 0.2.4; 0.2.0 with score_baselibs 0.2.6; 0.2.1 (S-CORE v0.7.0) with score_baselibs 0.2.7; 0.3.0 (S-CORE v0.8.0) with score_baselibs 0.2.9; 0.4.0 (S-CORE v0.9.0) with score_baselibs 0.2.12; 0.5.0 with score_baselibs 0.2.14; 0.6.0 (S-CORE v0.10.0) with score_baselibs 0.2.17; 0.7.0 (S-CORE v1.0.0) with score_baselibs 0.3.0; 0.8.0 with score_baselibs 0.3.0 |
+| Benchmark | commit `dda73bc` |
+| Machines | 6 of GitHub's ARM64 machines: 4 CPUs, Arm Neoverse N2 |
+| Kernel | 7.0.0-1020-azure, isolated CPUs: none |
+| Compiler | GCC 13.3.0, `-c opt` |
+| Scheduler | one process, sleeping: SCHED_FIFO 99; two processes, sleeping: SCHED_FIFO 99; two processes, polling: SCHED_OTHER |
+| Method | `tools/measure.sh`: 12 rounds, at least 23,857 round trips for every value |
+| Run | [measure, 52994220569](https://github.com/intilinux-eng/scrample-pingpong-bench/actions/runs/52994220569) |
+| Raw data | [machine 1](../site/data/raw/2026-12-31-2/machine-1), [machine 2](../site/data/raw/2026-12-31-2/machine-2), [machine 3](../site/data/raw/2026-12-31-2/machine-3), [machine 4](../site/data/raw/2026-12-31-2/machine-4), [machine 5](../site/data/raw/2026-12-31-2/machine-5), [machine 6](../site/data/raw/2026-12-31-2/machine-6) |
+
+All 11 releases of this run, against 0.1.1:
+
+| Release | One process, sleeping | Two processes, sleeping | Two processes, polling |
+|---|---|---|---|
+| 0.1.2 (S-CORE v0.5.0-beta) | ≈ −0.4 % (−1.7 … +1.0) | −1.9 % (−3.5 … −0.4) | −14.0 % (−16.9 … −11.0) |
+| 0.1.4 | ≈ +0.6 % (−0.7 … +1.9) | ≈ −0.5 % (−2.7 … +1.6) | −13.1 % (−16.2 … −9.9) |
+| 0.2.0 | −2.1 % (−3.2 … −1.0) | −4.2 % (−5.6 … −2.7) | −37.9 % (−39.8 … −35.9) |
+| 0.2.1 (S-CORE v0.7.0) | −1.5 % (−2.5 … −0.5) | −4.7 % (−6.4 … −2.9) | −37.6 % (−38.7 … −36.4) |
+| 0.3.0 (S-CORE v0.8.0) | −5.3 % (−6.8 … −3.8) | −5.7 % (−7.3 … −4.2) | −48.6 % (−49.9 … −47.2) |
+| 0.4.0 (S-CORE v0.9.0) | −5.5 % (−6.8 … −4.2) | −5.6 % (−7.2 … −4.1) | −50.6 % (−51.7 … −49.5) |
+| 0.5.0 | −4.9 % (−6.4 … −3.5) | −6.5 % (−7.9 … −5.1) | −51.1 % (−52.1 … −50.0) |
+| 0.6.0 (S-CORE v0.10.0) | −6.1 % (−7.6 … −4.5) | −5.1 % (−7.1 … −3.1) | −51.5 % (−52.7 … −50.4) |
+| 0.7.0 (S-CORE v1.0.0) | −7.5 % (−9.0 … −6.0) | −6.5 % (−7.7 … −5.3) | −53.9 % (−55.0 … −52.8) |
+| 0.8.0 | −7.9 % (−9.4 … −6.4) | −6.7 % (−7.6 … −5.8) | −52.8 % (−54.3 … −51.3) |
+
+What each release has changed, against the one before it:
+
+| Release | One process, sleeping | Two processes, sleeping | Two processes, polling |
+|---|---|---|---|
+| 0.1.2 (S-CORE v0.5.0-beta) | ≈ −0.4 % (−1.7 … +1.0) | −1.9 % (−3.5 … −0.4) | −14.0 % (−16.9 … −11.0) |
+| 0.1.4 | +1.0 % (+0.8 … +1.2) | ≈ +1.4 % (−0.3 … +3.2) | +1.0 % (+0.1 … +2.0) |
+| 0.2.0 | −2.7 % (−2.9 … −2.4) | −3.6 % (−5.3 … −1.9) | −28.5 % (−30.5 … −26.5) |
+| 0.2.1 (S-CORE v0.7.0) | +0.6 % (+0.4 … +0.8) | ≈ −0.5 % (−1.4 … +0.3) | ≈ +0.5 % (−2.4 … +3.5) |
+| 0.3.0 (S-CORE v0.8.0) | −3.9 % (−4.6 … −3.1) | ≈ −1.1 % (−2.3 … +0.1) | −17.6 % (−19.0 … −16.1) |
+| 0.4.0 (S-CORE v0.9.0) | ≈ −0.2 % (−0.7 … +0.2) | ≈ +0.1 % (−1.3 … +1.5) | −4.0 % (−5.8 … −2.1) |
+| 0.5.0 | +0.6 % (0.0 … +1.2) | ≈ −0.9 % (−2.0 … +0.2) | −0.9 % (−1.8 … 0.0) |
+| 0.6.0 (S-CORE v0.10.0) | −1.2 % (−1.6 … −0.8) | +1.4 % (+0.2 … +2.7) | −1.0 % (−1.9 … −0.1) |
+| 0.7.0 (S-CORE v1.0.0) | −1.6 % (−1.8 … −1.4) | −1.4 % (−2.8 … −0.1) | −4.8 % (−5.9 … −3.8) |
+| 0.8.0 | −0.4 % (−0.6 … −0.1) | ≈ −0.2 % (−1.6 … +1.2) | +2.3 % (+0.5 … +4.2) |
+
+What the newest release has changed, all machines together:
+
+| Round trip | 0.8.0 against 0.7.0 | in words |
+|---|---|---|
+| One process, sleeping | −0.4 % (−0.6 … −0.1) | 0.4 % faster |
+| Two processes, sleeping | ≈ −0.2 % (−1.6 … +1.2) | no difference shown |
+| Two processes, polling | +2.3 % (+0.5 … +4.2) | 2.3 % slower |
+
+The median of the times of all machines, and the range of their changes:
+
+| Round trip | 0.1.1 | 0.7.0 | 0.8.0 | 0.8.0 against 0.1.1 | without mw::com |
+|---|---|---|---|---|---|
+| One process, sleeping | 18.6 µs | 17.2 µs | 17.1 µs | −9.9 … −5.7 % | 14.3 µs |
+| Two processes, sleeping | 23.6 µs | 22.6 µs | 22.3 µs | −7.9 … −5.3 % | 18.8 µs |
+| Two processes, polling | 2.29 µs | 1.08 µs | 1.10 µs | −54.5 … −50.7 % | 0.30 µs |
+
+Each machine on its own, with the change against 0.1.1 and its 95 % confidence interval. In the last
+row every machine counts as one observation.
+
+**One process, sleeping**
+
+| Machine | 0.1.1 | 0.7.0 | 0.8.0 |
+|---|---|---|---|
+| 1 | 18.35 µs | 16.94 µs, −7.8 % (−8.7 … −6.9) | 16.89 µs, −8.2 % (−8.9 … −7.4) |
+| 2 | 19.04 µs | 17.20 µs, −9.5 % (−10.0 … −8.9) | 17.15 µs, −9.9 % (−10.2 … −9.5) |
+| 3 | 17.51 µs | 16.32 µs, −7.0 % (−7.8 … −6.2) | 16.30 µs, −7.0 % (−7.9 … −6.1) |
+| 4 | 18.58 µs | 17.60 µs, −5.2 % (−6.0 … −4.5) | 17.56 µs, −5.7 % (−6.6 … −4.7) |
+| 5 | 18.63 µs | 17.28 µs, −7.4 % (−8.2 … −6.5) | 17.14 µs, −8.1 % (−8.9 … −7.2) |
+| 6 | 19.55 µs | 17.83 µs, −8.3 % (−9.3 … −7.4) | 17.80 µs, −8.6 % (−9.3 … −7.8) |
+| all | 18.61 µs | 17.24 µs, −7.5 % (−9.0 … −6.0) | 17.14 µs, −7.9 % (−9.4 … −6.4) |
+
+**Two processes, sleeping**
+
+| Machine | 0.1.1 | 0.7.0 | 0.8.0 |
+|---|---|---|---|
+| 1 | 23.25 µs | 21.68 µs, −7.0 % (−7.5 … −6.4) | 21.77 µs, −6.4 % (−7.0 … −5.9) |
+| 2 | 23.81 µs | 23.02 µs, −6.8 % (−11.2 … −2.0) | 22.25 µs, −7.9 % (−11.3 … −4.3) |
+| 3 | 22.40 µs | 20.96 µs, −6.3 % (−7.7 … −4.9) | 21.03 µs, −6.4 % (−7.6 … −5.3) |
+| 4 | 23.48 µs | 22.12 µs, −6.3 % (−8.8 … −3.7) | 22.36 µs, −5.3 % (−7.9 … −2.6) |
+| 5 | 25.28 µs | 22.98 µs, −8.0 % (−11.6 … −4.3) | 23.38 µs, −7.3 % (−10.8 … −3.7) |
+| 6 | 24.13 µs | 23.66 µs, −4.6 % (−8.0 … −1.1) | 22.71 µs, −6.8 % (−8.4 … −5.3) |
+| all | 23.64 µs | 22.55 µs, −6.5 % (−7.7 … −5.3) | 22.31 µs, −6.7 % (−7.6 … −5.8) |
+
+**Two processes, polling**
+
+| Machine | 0.1.1 | 0.7.0 | 0.8.0 |
+|---|---|---|---|
+| 1 | 2.25 µs | 1.03 µs, −54.4 % (−55.8 … −52.8) | 1.11 µs, −52.3 % (−54.8 … −49.6) |
+| 2 | 2.40 µs | 1.07 µs, −55.3 % (−56.5 … −54.1) | 1.10 µs, −54.1 % (−55.1 … −53.1) |
+| 3 | 2.19 µs | 1.03 µs, −54.5 % (−56.8 … −52.1) | 0.99 µs, −54.5 % (−56.5 … −52.5) |
+| 4 | 2.34 µs | 1.10 µs, −52.9 % (−56.0 … −49.7) | 1.10 µs, −51.8 % (−54.3 … −49.3) |
+| 5 | 2.20 µs | 1.10 µs, −52.5 % (−54.7 … −50.2) | 1.11 µs, −50.7 % (−52.8 … −48.6) |
+| 6 | 2.40 µs | 1.12 µs, −53.6 % (−54.1 … −53.1) | 1.12 µs, −53.2 % (−54.0 … −52.5) |
+| all | 2.29 µs | 1.08 µs, −53.9 % (−55.0 … −52.8) | 1.10 µs, −52.8 % (−54.3 … −51.3) |
+
 ## 2026-12-31, 5 × Arm Neoverse N2: communication 0.8.0
 
 | | |
