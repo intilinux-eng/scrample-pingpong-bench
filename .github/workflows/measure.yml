@@ -81,7 +81,7 @@ jobs:
           echo "release=${release}" >> "${GITHUB_OUTPUT}"
 
   measure:
-    name: machine ${{ matrix.machine }}
+    # Without a name of its own. GitHub shows "measure (1)" and so on, and in the weeks without a new release "measure".
     needs: look
     if: needs.look.outputs.branch != ''
     strategy:
