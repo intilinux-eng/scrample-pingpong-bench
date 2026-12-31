@@ -30,7 +30,9 @@ S-CORE module with mw::com. <!--=s-core-->S-CORE v0.5.0-alpha contains 0.1.1, v1
 - **Waking up takes longer than the message.** Programs that sleep need more than <!--=times-slower-->20<!--/--> times as long
   as programs that poll. Most of that is Linux, mw::com adds only <!--=added-->3.53 µs<!--/-->.
 - **The releases got faster,** by <!--=saved-->1.2 to 1.5 µs<!--/--> for a round trip since 0.1.1.
-- **The newest one,** <!--=newest-->0.8.0<!--/-->, compared with <!--=before-->0.7.0<!--/-->: <!--=newest-step-->0.4 % faster in one process that sleeps, no difference shown in two processes that sleep, 2.3 % slower in two processes that poll<!--/-->.
+  Most of it comes from [three changes](https://intilinux-eng.github.io/scrample-pingpong-bench/#releases) in 0.1.2, 0.2.0
+  and 0.3.0: mw::com now works out an address in shared memory once, and not again and again.
+- **The newest one,** <!--=newest-->0.8.0<!--/-->, compared with <!--=before-->0.7.0<!--/-->: <!--=newest-step-->0.5 % faster in one process that sleeps, no difference shown in two processes that sleep and in two processes that poll<!--/-->.
 
 The times are medians. **Sleeping:** the receiver does nothing until Linux wakes it up. **Polling:** it looks for a message all
 the time, which keeps a CPU busy. **In percent:** the smallest and the largest change on a machine. **Without mw::com:** the
@@ -51,7 +53,7 @@ the pong. The two are separate programs, or two threads of the same program ("on
 | **Compiler** | <!--=compiler-->GCC 13.3<!--/-->, `-c opt` |
 | **Settings** | on CPUs 2 and 3, not isolated. Sleeping: `SCHED_FIFO` 99, locked memory. Polling: normal scheduler |
 | **Messages** | 64 B, 512 B, 4 KiB, 32 KiB, 256 KiB, 2 MiB, 10 MiB |
-| **Repetitions** | <!--=rounds-->12<!--/--> rounds. Each one measures all three releases, in changing order, with over <!--=trips-->23 000<!--/--> round trips per size |
+| **Repetitions** | <!--=rounds-->12<!--/--> rounds. Each one measures every release, in changing order, with over <!--=trips-->23 000<!--/--> round trips per size |
 | **Date** | <!--=date-->31 December 2026<!--/--> |
 
 - **The differences between the releases are solid.** They ran the same benchmark in turns on the same machine, and

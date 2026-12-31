@@ -4077,6 +4077,77 @@ window.RESULTS = {
    }
   }
  ],
+ "changes": [
+  {
+   "name": "7c2fbec6",
+   "url": "https://github.com/eclipse-score/communication/commit/7c2fbec6db780ffb08d19849a7f5250f479e2b0e",
+   "release": "0.1.2",
+   "machines": 5,
+   "change": {
+    "single-handler": [
+     0.004001,
+     -0.012097,
+     0.020361
+    ],
+    "split-handler": [
+     -0.01445,
+     -0.035658,
+     0.007225
+    ],
+    "split-polling": [
+     -0.105423,
+     -0.132633,
+     -0.077359
+    ]
+   }
+  },
+  {
+   "name": "#218",
+   "url": "https://github.com/eclipse-score/communication/pull/218",
+   "release": "0.2.0",
+   "machines": 4,
+   "change": {
+    "single-handler": [
+     -0.043464,
+     -0.048315,
+     -0.038587
+    ],
+    "split-handler": [
+     -0.022958,
+     -0.076623,
+     0.033826
+    ],
+    "split-polling": [
+     -0.27535,
+     -0.298016,
+     -0.251952
+    ]
+   }
+  },
+  {
+   "name": "#268",
+   "url": "https://github.com/eclipse-score/communication/pull/268",
+   "release": "0.3.0",
+   "machines": 4,
+   "change": {
+    "single-handler": [
+     -0.041161,
+     -0.051962,
+     -0.030238
+    ],
+    "split-handler": [
+     -0.024187,
+     -0.057907,
+     0.01074
+    ],
+    "split-polling": [
+     -0.191595,
+     -0.208553,
+     -0.174274
+    ]
+   }
+  }
+ ],
  "text": {
   "sleeping": "22.3 µs",
   "polling": "1.10 µs",
@@ -4090,7 +4161,8 @@ window.RESULTS = {
   "first": "0.1.1",
   "before": "0.7.0",
   "newest": "0.8.0",
-  "newest-step": "0.4 % faster in one process that sleeps, no difference shown in two processes that sleep, 2.3 % slower in two processes that poll",
+  "newest-step": "0.5 % faster in one process that sleeps, no difference shown in two processes that sleep and in two processes that poll",
+  "newest-machines": "11",
   "s-core": "S-CORE v0.5.0-alpha contains 0.1.1, v1.0.0 contains 0.7.0, and 0.8.0 is newer",
   "saved": "1.2 to 1.5 µs",
   "spread": "1 %",

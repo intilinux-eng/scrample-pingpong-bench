@@ -4,8 +4,8 @@
 # S-CORE release that contains it, if there is one. A dot stands for the files in the working tree. The benchmark itself
 # always comes from the working tree, so that every version is measured with the same code.
 #
-# A run of tools/ab.py takes three of them: the first one, the newest one and the one before it. When a new version comes
-# out, tools/new_release.py adds its line.
+# A run of tools/ab.py takes three of them: the first one, the newest one and the one before it. Or all of them, if you ask
+# for it. When a new version comes out, tools/new_release.py adds its line. 0.1.3 is missing, because it was withdrawn.
 
 0.1.1  118374c  v0.5.0-alpha
 0.1.2  b4bb3e4  v0.5.0-beta

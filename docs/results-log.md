@@ -11,6 +11,73 @@ How to read the numbers:
 - **Times in microseconds are a rough guide.** Another kind of machine gives other times.
 - **The slowest round trips mean nothing.** The machines are virtual and share a computer with others, who can cause them.
 
+## 2026-12-31, Arm Neoverse N2: three single changes of communication
+
+No releases this time, but the code of `score_communication` right before and right after three changes, to see what each of them
+does on its own. [05](05-lola-internals.md#receiving) explains the changes, and
+[06](06-comparing-releases.md#down-to-a-single-change) how they were measured.
+
+| | |
+|---|---|
+| [7c2fbec6](https://github.com/eclipse-score/communication/commit/7c2fbec6db780ffb08d19849a7f5250f479e2b0e) | 0.1.1 without and with this commit on top, with score_baselibs 0.1.3 |
+| [#218](https://github.com/eclipse-score/communication/pull/218) | `406aaef0` before and `8aa05cde` after it, with score_baselibs 0.2.5 |
+| [#268](https://github.com/eclipse-score/communication/pull/268) | 0.2.1 before and `ec30cd28` after it, with score_baselibs 0.2.7 |
+| Benchmark | commit `52ae6b3` for 7c2fbec6, `61efda6` for #218 and #268 |
+| Machines | GitHub's ARM64 machines: 4 CPUs, Arm Neoverse N2. 5 of them for 7c2fbec6, 4 for #218 and #268 |
+| Kernel | 7.0.0-1020-azure, isolated CPUs: none |
+| Compiler | GCC 13.3.0, `-c opt` |
+| Scheduler | one process, sleeping: SCHED_FIFO 99; two processes, sleeping: SCHED_FIFO 99; two processes, polling: SCHED_OTHER |
+| Method | `tools/ab.py run all`: 12 rounds, at least 22,482 round trips for every value |
+| Runs | [commit 7c2fbec6, 53010049425](https://github.com/intilinux-eng/scrample-pingpong-bench/actions/runs/53010049425); [pull requests 218 and 268, 53000984984](https://github.com/intilinux-eng/scrample-pingpong-bench/actions/runs/53000984984) |
+| Raw data | [7c2fbec6](../site/data/changes/7c2fbec6), [#218 and #268](../site/data/changes/218-and-268) |
+
+What each of the three has changed, all machines together:
+
+| Change | One process, sleeping | Two processes, sleeping | Two processes, polling |
+|---|---|---|---|
+| 7c2fbec6 | ≈ +0.4 % (−1.2 … +2.0) | ≈ −1.4 % (−3.6 … +0.7) | −10.5 % (−13.3 … −7.7) |
+| #218 | −4.3 % (−4.8 … −3.9) | ≈ −2.3 % (−7.7 … +3.4) | −27.5 % (−29.8 … −25.2) |
+| #268 | −4.1 % (−5.2 … −3.0) | ≈ −2.4 % (−5.8 … +1.1) | −19.2 % (−20.9 … −17.4) |
+
+Each machine on its own, before and after the change:
+
+**7c2fbec6**
+
+| Machine | One process, sleeping | Two processes, sleeping | Two processes, polling |
+|---|---|---|---|
+| 1 | 18.2 → 18.6 µs, +1.6 % (+0.5 … +2.7) | 25.1 → 23.7 µs, ≈ −3.8 % (−7.6 … +0.1) | 2.39 → 2.06 µs, −12.9 % (−14.8 … −11.1) |
+| 2 | 20.4 → 20.0 µs, −1.8 % (−2.1 … −1.4) | 27.7 → 27.7 µs, ≈ −0.2 % (−4.4 … +4.1) | 2.39 → 2.09 µs, −11.9 % (−13.1 … −10.8) |
+| 3 | 17.1 → 17.2 µs, ≈ +0.5 % (−0.1 … +1.2) | 22.1 → 22.6 µs, ≈ −1.1 % (−6.1 … +4.1) | 2.17 → 2.02 µs, −7.1 % (−8.8 … −5.4) |
+| 4 | 18.3 → 18.5 µs, +1.3 % (+0.4 … +2.1) | 26.3 → 26.9 µs, ≈ +0.5 % (−5.9 … +7.3) | 2.34 → 2.07 µs, −9.9 % (−13.4 … −6.3) |
+| 5 | 17.5 → 17.6 µs, ≈ +0.5 % (−0.3 … +1.3) | 23.9 → 23.0 µs, ≈ −2.5 % (−6.7 … +1.9) | 2.29 → 2.03 µs, −10.7 % (−12.9 … −8.4) |
+
+**#218**
+
+| Machine | One process, sleeping | Two processes, sleeping | Two processes, polling |
+|---|---|---|---|
+| 1 | 17.9 → 17.0 µs, −4.7 % (−5.3 … −4.1) | 23.4 → 22.4 µs, −3.9 % (−6.8 … −0.9) | 1.98 → 1.40 µs, −29.6 % (−32.5 … −26.6) |
+| 2 | 19.2 → 18.4 µs, −4.3 % (−4.8 … −3.9) | 25.2 → 26.1 µs, ≈ +2.6 % (−1.4 … +6.8) | 1.99 → 1.46 µs, −26.9 % (−28.1 … −25.7) |
+| 4 | 19.3 → 18.5 µs, −4.4 % (−4.7 … −4.1) | 24.2 → 24.2 µs, ≈ −2.2 % (−5.4 … +1.1) | 2.02 → 1.47 µs, −27.1 % (−28.0 … −26.1) |
+| 5 | 19.8 → 19.1 µs, −4.0 % (−4.3 … −3.6) | 25.1 → 23.7 µs, −5.5 % (−10.3 … −0.5) | 2.03 → 1.50 µs, −26.5 % (−28.2 … −24.7) |
+
+**#268**
+
+| Machine | One process, sleeping | Two processes, sleeping | Two processes, polling |
+|---|---|---|---|
+| 1 | 17.2 → 16.6 µs, −3.3 % (−4.0 … −2.6) | 23.3 → 22.2 µs, −4.3 % (−7.0 … −1.4) | 1.38 → 1.13 µs, −19.5 % (−23.4 … −15.4) |
+| 2 | 18.6 → 17.7 µs, −4.9 % (−5.3 … −4.6) | 26.3 → 25.1 µs, −4.2 % (−7.6 … −0.8) | 1.45 → 1.17 µs, −17.7 % (−19.6 … −15.8) |
+| 4 | 18.7 → 17.9 µs, −4.2 % (−4.4 … −3.9) | 24.0 → 23.8 µs, ≈ −0.1 % (−2.4 … +2.3) | 1.47 → 1.19 µs, −19.1 % (−21.3 … −16.8) |
+| 5 | 19.3 → 18.5 µs, −4.1 % (−4.5 … −3.7) | 24.7 → 24.3 µs, ≈ −1.0 % (−4.3 … +2.3) | 1.51 → 1.20 µs, −20.3 % (−21.6 … −19.0) |
+
+### Observations
+
+- **All three show on every single machine** when polling, where nothing but the data path is left.
+- **#218 and #268 explain the whole step of their releases.** Release 0.2.0 is 28.5 % faster than the one before (−30.5 … −26.5), and
+  #218 alone makes 27.5 %. Release 0.3.0 is 17.6 % faster (−19.0 … −16.1), and #268 alone makes 19.2 %.
+- **7c2fbec6 explains most of its step,** 10.5 of 14.0 % (−16.9 … −11.0). The rest may come from score_baselibs, which has also
+  changed the code of the offset pointers between these two releases. That was not measured.
+- **In one process that sleeps** #218 and #268 save about 4 % each. In two processes that sleep the wake-up varies more than that.
+
 ## 2026-12-31, 6 × Arm Neoverse N2: communication 0.1.1 to 0.8.0
 
 | | |
@@ -109,6 +176,16 @@ row every machine counts as one observation.
 | 5 | 2.20 µs | 1.10 µs, −52.5 % (−54.7 … −50.2) | 1.11 µs, −50.7 % (−52.8 … −48.6) |
 | 6 | 2.40 µs | 1.12 µs, −53.6 % (−54.1 … −53.1) | 1.12 µs, −53.2 % (−54.0 … −52.5) |
 | all | 2.29 µs | 1.08 µs, −53.9 % (−55.0 … −52.8) | 1.10 µs, −52.8 % (−54.3 … −51.3) |
+
+### Observations
+
+- **Polling got faster in three steps:** by 14.0 % with 0.1.2, by 28.5 % with 0.2.0 and by 17.6 % with 0.3.0. No other step is
+  larger than 5 %. The entry above shows the three changes behind them.
+- **0.8.0 does not seem to be slower than 0.7.0.** Here it needs 2.3 % more when polling (+0.5 … +4.2). But the run before showed no
+  difference, and all 11 machines of both runs together do not either: ≈ +1.3 % (−0.3 … +3.0). With 30 steps in the table, one or
+  two can be expected to show a difference that is not there.
+- **This run confirms the one before.** Here 0.7.0 needs 7.5, 6.5 and 53.9 % less time than 0.1.1, in the order of the tables. In
+  the run before, on other machines, it was 7.1, 6.9 and 53.9 %.
 
 ## 2026-12-31, 5 × Arm Neoverse N2: communication 0.8.0
 

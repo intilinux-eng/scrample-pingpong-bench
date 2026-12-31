@@ -36,8 +36,8 @@ Then a human reads it and merges it. That puts the results online, and the workf
 
 Numbers can only be compared if they were made in the same way. So there is one way, and nothing else is published:
 
-- **One script**, [`tools/measure.sh`](../tools/measure.sh). It has no options. It builds three releases, measures them in
-  turns, and then runs all tests with the newest one and the same exchange without mw::com.
+- **One script**, [`tools/measure.sh`](../tools/measure.sh). It builds three releases, measures them in turns, and then runs
+  all tests with the newest one and the same exchange without mw::com. The only choice is to measure more releases.
 - **One kind of machine**: GitHub's ARM64 machines with an Arm Neoverse N2 and 4 CPUs. GitHub also has some with a newer
   processor and does not let you choose. The [workflow](../.github/workflows/measure.yml) looks first and does not measure on
   another processor. `tools/results_page.py` refuses results that do not belong together.
@@ -57,9 +57,13 @@ the newest has changed. The first one connects all runs: every release was compa
 same time. That is what the chart with all releases on the results page is made of. Times in microseconds from different runs
 do not belong into one chart, because one run may simply have got slower machines.
 
+**Or all of them.** A run with every release in the list takes an hour and a half instead of half an hour. It is for looking
+back, to see which release has changed what.
+
 **Same benchmark for every release.** `tools/ab_versions.txt` names, for each release, the commit of this
 repository that pins it. `build` takes the Bazel files from there and `src/benchmark/` from the working
-tree. Otherwise a change in the benchmark would look like a change in the middleware.
+tree. Otherwise a change in the benchmark would look like a change in the middleware. When the benchmark changes, the workflow
+[`old releases`](../.github/workflows/old-releases.yml) checks that it still builds and runs with all of them.
 
 **Alternated rounds.** Every round measures each release once, and the order changes from round to round:
 A B C, then B C A, then C A B, then the same backwards. After six rounds each of the three releases has been in
@@ -123,11 +127,43 @@ tools/ab.py compare site/data/raw/2026-12-30/machine-1/releases.json --metric tu
 
 `turnaround` is `Allocate()` plus a header, without any communication. `send_call` is how long `Send()` keeps the sender busy.
 
+### Down to a single change
+
+A release has hundreds of changes. Once the release is known and there is a suspect, the suspect can be measured on its own:
+the code of `score_communication` right before it and right after it, as if they were two releases. That is how the three
+changes behind the speed-up were found ([05](05-lola-internals.md#receiving)).
+
+1. For each of the two make a commit in this repository in which `MODULE.bazel` selects it, and then go back:
+
+   ```python
+   bazel_dep(name = "score_communication", version = "8aa05cde")
+   git_override(
+       module_name = "score_communication",
+       commit = "8aa05cdeef5a5231c76b7d2360a452213f1e21ed",
+       remote = "https://github.com/eclipse-score/communication.git",
+   )
+   ```
+
+2. Put the two into `tools/ab_versions.txt` instead of the releases, the earlier one first. The name is the version from
+   `MODULE.bazel`, and then comes the commit of this repository:
+
+   ```text
+   406aaef0  b51144d
+   8aa05cde  3561794
+   ```
+
+3. Run `tools/ab.py build all` and `tools/ab.py run all`, as described [below](#trying-something-out-on-your-own-machine).
+
 ## Starting it by hand
 
-On GitHub open *Actions*, *measure*, *Run workflow*. This looks for a new release right away. Tick *Measure even if there is no
-new release* to measure the same ones again, for example after a change in the benchmark. The results become a pull request
-against the branch that you choose there. A machine with another processor says "Not measured" and stops at once.
+On GitHub open *Actions*, *measure*, *Run workflow*, and choose what to measure:
+
+- **a new release, if there is one:** what happens every Monday, but right away.
+- **the same releases again:** for example after a change in the benchmark.
+- **all releases:** every one in `tools/ab_versions.txt`.
+
+The results become a pull request against the branch that you choose there. A machine with another processor says "Not
+measured" and stops at once.
 
 It works in a fork too. There you have to enable the workflows first, under *Actions*.
 
@@ -157,7 +193,8 @@ tools/ab.py compare ab/runs/<time>                      # tables with confidence
   because a build leaves the machine busy for a while.
 - **Test the setup first** by giving the same executable two names, with `--binary a=<path> --binary b=<path>`. If that shows a
   clear pattern of differences, the machine is not ready. [04](04-linux-realtime-tuning.md) says how to prepare it.
-- `--binary` also compares two releases directly, or a release with your own change.
+- `build` and `run` also take the names of other releases, such as `tools/ab.py build 0.1.1 0.6.0`, or `all`. The first one is
+  the reference. With `--binary` you can compare any two executables, for example one with your own change.
 - **On ARM64, release 0.1.1 needs help**, because its `score_baselibs` links an x86-64 `libacl` on every machine. The workflow
   takes care of it. On your own machine install `libacl1-dev` and let Bazel use that one instead:
 

@@ -220,6 +220,29 @@ class History(PublishedFiles):
             results_page.calculate(self.data / "raw")
 
 
+class SingleChanges(PublishedFiles):
+    """Changes of mw::com that were measured on their own."""
+
+    def test_a_change_is_compared_with_the_state_right_before_it(self):
+        self.write_run("2026-12-30", 0.5, 0.5, 0.5)
+        folder = self.data / "changes" / "218-and-268"
+        folder.mkdir(parents=True)
+        for number in (1, 2, 3):
+            # From one state to the next: 1.0, 0.6, 0.6 and 0.3 times the time.
+            machine = write_machine(self.root / f"measured-{number}", 0.3,
+                                    releases=("406aaef0", "8aa05cde", "0.2.1", "ec30cd28"))
+            (machine / "releases.json").rename(folder / f"machine-{number}.json")
+        page = results_page.calculate(self.data / "raw")
+        first, second = page["changes"]  # there are no results for the third one here
+        self.assertEqual((first["name"], first["release"], first["machines"]), ("#218", "0.2.0", 3))
+        self.assertEqual(first["change"]["split-polling"], [-0.4, -0.4, -0.4])
+        self.assertEqual((second["name"], second["change"]["split-handler"]), ("#268", [-0.5, -0.5, -0.5]))
+        # They are not releases, so they are not in the chart with all releases.
+        self.assertEqual([entry["release"] for entry in page["history"]], ["0.1.1", "0.7.0"])
+        # Two changes that together are 0.3 times the time, but the newest release needs 0.5 times the time.
+        self.assertAlmostEqual(results_page.share_of_changes(page), 1.74, places=2)
+
+
 class Text(PublishedFiles):
     """The numbers in the text, and whether the text still fits them."""
 
@@ -242,8 +265,8 @@ class Text(PublishedFiles):
 
         def sentence(single: float, split: float, polling: float) -> str:
             steps = zip(CONFIGURATIONS, (single, split, polling), strict=True)
-            releases = {name: {"0.8.0": {"p50_step": [step, step - 0.01, step + 0.01]}} for name, step in steps}
-            return results_page.newest_step({"releases": ["0.8.0"], "all_machines": {"releases": releases}})
+            history = [{"step": {}}, {"step": {name: [step, step - 0.01, step + 0.01] for name, step in steps}}]
+            return results_page.newest_step({"history": history})
 
         self.assertEqual(sentence(-0.02, 0.0, 0.0), "2.0 % faster in one process that sleeps, no difference shown "
                                                     "in two processes that sleep and in two processes that poll")

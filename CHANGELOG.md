@@ -21,7 +21,13 @@ are in the [results log](docs/results-log.md).
   `score_communication`, measures it on six ARM64 machines and opens a pull request with the results.
   [docs/06](docs/06-comparing-releases.md#when-a-new-release-comes-out) explains the steps. New tools: `tools/new_release.py`
   finds the release and switches to it, `tools/publish_run.py` adds a run to the page, the README and the results log.
-- The results page has a chart with every release that was ever measured.
+- **Every release from 0.1.1 to 0.8.0 is measured,** eleven of them. Only 0.1.3 is missing, because it was withdrawn. Polling
+  got faster in three steps, with 0.1.2, 0.2.0 and 0.3.0. The three changes in mw::com behind them were found and measured on
+  their own. The [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/#releases) shows them, and
+  [docs/06](docs/06-comparing-releases.md#down-to-a-single-change) says how to do that for any other change.
+- The results page has a chart with all these releases.
+- The workflow `measure` can measure all releases in one run. `tools/ab.py` and `tools/measure.sh` take the names of releases.
+- The workflow `old releases` checks that the benchmark still builds and runs with every release in the list.
 - A [GitHub release](https://github.com/intilinux-eng/scrample-pingpong-bench/releases) for every run, with its raw files.
 - A test compares all published numbers with the raw files, and the text with what the numbers show.
 
@@ -29,7 +35,8 @@ are in the [results log](docs/results-log.md).
 
 - The releases are called by the version of `score_communication`, the module with mw::com, for example 0.7.0. Until now it was
   the name of the S-CORE release, v1.0.0. But new versions of the module come out before there is an S-CORE release with them.
-- A run measures three releases: the first one, the one before the newest, and the newest.
+- A run measures three releases: the first one, the one before the newest, and the newest. Or all of them, on request.
+- What the README and the page say about the newest release comes from all machines that have ever measured it.
 - The label `measure` does not start a measurement any more. *Run workflow* works for every branch.
 
 ## 2026-12-30

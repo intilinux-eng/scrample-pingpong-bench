@@ -21,6 +21,8 @@ files that tools/measure.sh has written into publish/ there:
     releases.json                 three releases or more, measured in turns
     mwcom_*.json, baseline_*.json all tests with the newest release, and the same exchange without mw::com
 
+site/data/changes/ has no releases, but single changes of mw::com that were measured on their own, see CHANGES.
+
 No measured number on the page or in the README is typed by hand. The sentences around the numbers are. What they rely
 on is in unsupported_statements(). tools/publish_run.py adds a run.
 """
@@ -34,6 +36,7 @@ import re
 import statistics
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import ab
 import summarise_results
@@ -64,6 +67,26 @@ SAME_EVERYWHERE = ("cpu_model", "num_cpus", "compiler", "commit")
 
 # What a single machine shows may be a quirk of that machine.
 FEWEST_MACHINES = 3
+
+
+
+class Change(NamedTuple):
+    """One change of score_communication. A release has hundreds of them. To see what a single one does, the code right
+    before it and right after it was measured, like two releases. docs/06-comparing-releases.md says how."""
+
+    name: str
+    path: str  # where it is on GitHub
+    release: str  # the first one that has it
+    folder: str  # in site/data/changes/. It has a file like releases.json for each machine
+    after: str  # what the state after the change is called there. It follows the state before
+
+
+COMMUNICATION = "https://github.com/eclipse-score/communication/"
+CHANGES = (
+    Change("7c2fbec6", "commit/7c2fbec6db780ffb08d19849a7f5250f479e2b0e", "0.1.2", "7c2fbec6", "0.1.1+7c2fbec6"),
+    Change("#218", "pull/218", "0.2.0", "218-and-268", "8aa05cde"),
+    Change("#268", "pull/268", "0.3.0", "218-and-268", "ec30cd28"),
+)
 
 
 def microseconds(nanoseconds: float) -> float:
@@ -277,6 +300,21 @@ def history(runs: list[dict], s_core: dict[str, str]) -> list[dict]:
              "step": {name: interval(values) for name, values in steps[release].items()}} for release in releases]
 
 
+def single_changes(folder: Path) -> list[dict]:
+    """What the CHANGES have done, all machines together. Empty if there are no results in this folder."""
+    found = []
+    for change in CHANGES:
+        machines = [condense_changes(*load_releases(path)) for path in sorted((folder / change.folder).glob("*.json"))]
+        if machines:
+            found.append({
+                "name": change.name, "url": COMMUNICATION + change.path, "release": change.release,
+                "machines": len(machines),
+                # The second value is the change against the state before, see condense_changes().
+                "change": {configuration: interval([machine[configuration][change.after][1] for machine in machines])
+                           for configuration in machines[0]}})
+    return found
+
+
 # --- numbers in the text ----------------------------------------------------------------------------
 
 
@@ -323,13 +361,15 @@ def step_in_words(step: list[float]) -> str:
 
 
 def newest_step(page: dict) -> str:
-    """What the newest release has changed, for a sentence that starts with "The newest one, compared with ...:"."""
-    newest = page["releases"][-1]
+    """What the newest release has changed, for a sentence that starts with "The newest one, compared with ...:".
+
+    From all machines of all runs that have measured it. One run alone sees a difference now and then that is not there.
+    """
     where = {"single-handler": "in one process that sleeps", "split-handler": "in two processes that sleep",
              "split-polling": "in two processes that poll"}
     places: dict = {}  # {"no difference shown": ["in one process that sleeps", ...]}
-    for configuration, by_release in page["all_machines"]["releases"].items():
-        places.setdefault(step_in_words(by_release[newest]["p50_step"]), []).append(where[configuration])
+    for configuration, step in page["history"][-1]["step"].items():
+        places.setdefault(step_in_words(step), []).append(where[configuration])
     if list(places) == ["no difference shown"]:
         return "no difference shown, neither when sleeping nor when polling"
     return ", ".join(f"{change} {' and '.join(names)}" for change, names in places.items())
@@ -369,6 +409,17 @@ def spread(page: dict) -> float:
     return max(max(times) / min(times) - 1.0 for times in sizes)
 
 
+def share_of_changes(page: dict) -> float:
+    """How much of the speed-up since the first release comes from the CHANGES, when polling: 0.9 is 90 %.
+
+    Three times 20 % faster is not 60 % faster, but the logarithms can be added.
+    """
+    if not page["changes"]:
+        return 1.0
+    saved = sum(math.log1p(change["change"]["split-polling"][0]) for change in page["changes"])
+    return saved / math.log1p(page["history"][-1]["change"]["split-polling"][0])
+
+
 def unsupported_statements(page: dict) -> list[str]:
     """What the typed sentences of the page and of the README claim, but the numbers of the newest run do not show.
 
@@ -386,6 +437,7 @@ def unsupported_statements(page: dict) -> list[str]:
         "The releases got faster since the first one.":
             all(by_release[newest]["p50_change"][2] < 0.0 for by_release in page["all_machines"]["releases"].values()),
         "In microseconds, sleeping and polling have gained about the same.": 0.0 < max(saved) < 2.0 * min(saved),
+        "Three changes in mw::com made most of the difference.": share_of_changes(page) > 0.5,
     }
     return [statement for statement, is_true in statements.items() if not is_true]
 
@@ -404,6 +456,7 @@ def text_values(page: dict) -> dict[str, str]:
         **{name: us(value) for name, value in figures.items()},
         "first": first, "before": before, "newest": newest,
         "newest-step": newest_step(page),
+        "newest-machines": in_words(page["history"][-1]["machines"]),
         "s-core": s_core_names(page),
         "saved": f"{min(saved):.1f} to {max(saved):.1f}\u00a0µs",
         "spread": f"{math.ceil(100.0 * spread(page))}\u00a0%",
@@ -444,6 +497,7 @@ def calculate(raw: Path, last: str | None = None) -> dict:
     page = runs[-1]
     s_core = {release.label: release.s_core for release in ab.read_versions()}
     page["history"] = history(runs, s_core)
+    page["changes"] = single_changes(raw.parent / "changes")
     page["text"] = text_values(page)
     # For tools/publish_run.py and not for the page: what this run alone says about all its releases, and which of them
     # no earlier run has measured.

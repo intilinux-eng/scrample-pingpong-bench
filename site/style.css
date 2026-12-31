@@ -127,7 +127,8 @@ code {
 .plot svg { display: block; width: 100%; height: auto; overflow: visible; }
 .plot svg:focus-visible { outline: 2px solid var(--series-1); outline-offset: 4px; border-radius: 4px; }
 .tick text, .axis-label { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-.end-label { fill: var(--text-secondary); font-size: 11px; }
+/* With a border in the colour of the background, so that a line behind the text does not cross it. */
+.end-label { fill: var(--text-secondary); font-size: 11px; paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; }
 .tooltip {
   position: absolute; pointer-events: none; min-width: 170px;
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
@@ -149,12 +150,11 @@ th { color: var(--text-secondary); font-weight: 600; }
 td { color: var(--text-primary); }
 /* The tables of the changes have long cells. On a small screen the interval goes on a line of its own. */
 @media (max-width: 720px) {
-  #table-change td, #table-step td { white-space: pre; line-height: 1.4; }
-  #table-change th, #table-step th { white-space: normal; vertical-align: bottom; }
+  .changes td { white-space: pre; line-height: 1.4; }
+  .changes th { white-space: normal; vertical-align: bottom; }
 }
-@media (max-width: 560px) {
-  #table-change td, #table-step td, #table-change th, #table-step th { padding: 6px 2px; font-size: 0.72rem; }
-}
+@media (max-width: 560px) { .changes td, .changes th { padding: 6px 2px; font-size: 0.72rem; } }
+/* The last row of these two has all machines together. */
 #table-change tr:last-child td, #table-step tr:last-child td { font-weight: 600; }
 caption { text-align: left; font-weight: 600; padding: 8px 0; color: var(--text-primary); }
 
