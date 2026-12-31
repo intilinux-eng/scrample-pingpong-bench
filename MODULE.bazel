@@ -20,11 +20,11 @@ module(
 
 # Not older than what score_communication asks for. That would only produce warnings such as
 # "root module requires ... but got ...".
-bazel_dep(name = "platforms", version = "1.0.0")
-bazel_dep(name = "rules_cc", version = "0.2.16")
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.25")
 
 # Python toolchain used by build-time tooling of the S-CORE modules.
-bazel_dep(name = "rules_python", version = "1.8.3")
+bazel_dep(name = "rules_python", version = "1.9.0")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(
@@ -37,29 +37,10 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 
 # Eclipse S-CORE. score_communication provides score::mw::com. score_baselibs is the version of the
 # last S-CORE release, or a newer one if score_communication needs it.
-bazel_dep(name = "score_baselibs", version = "0.2.5")
-# Not a release, but one commit of score_communication.
-bazel_dep(name = "score_communication", version = "8aa05cde")
-git_override(
-    module_name = "score_communication",
-    commit = "8aa05cdeef5a5231c76b7d2360a452213f1e21ed",
-    remote = "https://github.com/eclipse-score/communication.git",
-)
+bazel_dep(name = "score_baselibs", version = "0.3.0")
+bazel_dep(name = "score_communication", version = "0.8.0")
 
-# Only for the flag KRemote_Logging in .bazelrc: this release takes its log from score_logging.
-bazel_dep(name = "score_logging", version = "0.1.0")
-# The release 0.1.0 does not fit score_baselibs 0.2.5. This is what score_communication used at that time.
-git_override(
-    module_name = "score_logging",
-    commit = "38e8762881d512c89ae5c2e5e5238fd791d327df",
-    remote = "https://github.com/eclipse-score/logging.git",
-)
-
-# score_logging 0.1.0 depends on score_communication 0.1.2, and that on trlc without a registry
-# version. An override is only honoured in the root module, so it has to be here.
-bazel_dep(name = "trlc", version = "0.0.0")
-git_override(
-    module_name = "trlc",
-    commit = "a4f7e95210d8093ba208b91cbc5b681eae8d502b",  # trlc-2.0.3
-    remote = "https://github.com/bmw-software-engineering/trlc.git",
-)
+# No overrides are needed any more. Up to score_communication 0.6.0 this file had to pin
+# rules_boost (to its master branch) and trlc (to a git commit), because communication depended
+# on them without a registry version. Since 0.7.0, communication uses the boost.* modules of the
+# Bazel Central Registry, and trlc 3.1.2 is a normal registry version.

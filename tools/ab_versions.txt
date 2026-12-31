@@ -1,7 +1,7 @@
 # Only on this branch: score_communication before and after two of its pull requests, instead of its releases.
 #
 # version  commit of this repository
-406aaef0  ce2bc0f
-8aa05cde  7c96fe3
+406aaef0  b51144d
+8aa05cde  3561794
 0.2.1     0aa48f3
 ec30cd28  10eda9a
