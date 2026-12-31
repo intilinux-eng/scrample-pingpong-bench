@@ -21,10 +21,10 @@ module(
 # Not older than what score_communication asks for. That would only produce warnings such as
 # "root module requires ... but got ...".
 bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "rules_cc", version = "0.2.25")
+bazel_dep(name = "rules_cc", version = "0.2.17")
 
 # Python toolchain used by build-time tooling of the S-CORE modules.
-bazel_dep(name = "rules_python", version = "1.9.0")
+bazel_dep(name = "rules_python", version = "1.8.5")
 
 python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(
@@ -37,10 +37,9 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 
 # Eclipse S-CORE. score_communication provides score::mw::com. score_baselibs is the version of the
 # last S-CORE release, or a newer one if score_communication needs it.
-bazel_dep(name = "score_baselibs", version = "0.3.0")
-bazel_dep(name = "score_communication", version = "0.8.0")
+bazel_dep(name = "score_baselibs", version = "0.2.14")
+bazel_dep(name = "score_communication", version = "0.5.0")
 
-# No overrides are needed any more. Up to score_communication 0.6.0 this file had to pin
-# rules_boost (to its master branch) and trlc (to a git commit), because communication depended
-# on them without a registry version. Since 0.7.0, communication uses the boost.* modules of the
-# Bazel Central Registry, and trlc 3.1.2 is a normal registry version.
+# score_docs_as_code 8.3.0, which this release needs, asks for score_devcontainer 1.11.1. That was
+# withdrawn, and the file behind it has changed. 1.11.2 is the one that replaced it.
+bazel_dep(name = "score_devcontainer", version = "1.11.2")
