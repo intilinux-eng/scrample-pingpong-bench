@@ -196,15 +196,17 @@ var PingPong = (function () {
   function trend(container, cfg) {
     container.textContent = "";
     var tip = document.getElementById("tooltip"), points = cfg.points;
-    var W = Math.max(200, Math.round(container.clientWidth || 280)), H = 164, m = { t: 10, r: 26, b: 40, l: 50 };
-    var iw = W - m.l - m.r, ih = H - m.t - m.b;
+    var W = Math.max(200, Math.round(container.clientWidth || 280)), m = { t: 10, r: 26, b: 24, l: 50 };
+    var iw = W - m.l - m.r, ih = 114, gap = iw / Math.max(1, points.length - 1);
+    var subs = gap >= 72;  // room for a second line of labels
+    if (subs) m.b += 14;
+    var H = m.t + ih + m.b;
     var svg = el("svg", { viewBox: "0 0 " + W + " " + H, role: "img", tabindex: "0", "aria-label": cfg.aria }, container);
 
     // The axis starts at zero, so that half the time looks like half. It ends at 100 % or above the slowest release.
     var top = Math.max(1, Math.ceil(10 * Math.max.apply(null, points.map(function (p) { return p.high; }))) / 10);
     if (top <= 1.1) top = 1;
     var y = function (v) { return m.t + ih - v / top * ih; };
-    var gap = iw / Math.max(1, points.length - 1);
     var x = function (i) { return m.l + i * gap; };
 
     var grid = el("g", { "class": "tick" }, svg);
@@ -216,8 +218,8 @@ var PingPong = (function () {
     var every = Math.ceil(44 / gap), last = points.length - 1;
     points.forEach(function (p, i) {
       if ((last - i) % every) return;
-      el("text", { x: x(i), y: H - 22, "text-anchor": "middle" }, grid).textContent = p.label;
-      if (p.sub && gap >= 72) el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, grid).textContent = p.sub;
+      el("text", { x: x(i), y: y(0) + 18, "text-anchor": "middle" }, grid).textContent = p.label;
+      if (p.sub && subs) el("text", { x: x(i), y: y(0) + 32, "text-anchor": "middle" }, grid).textContent = p.sub;
     });
 
     el("path", { d: "M" + points.map(function (p, i) { return x(i).toFixed(1) + "," + y(p.value).toFixed(1); }).join("L"),
