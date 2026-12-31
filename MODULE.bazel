@@ -11,16 +11,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-# S-CORE versions follow the platform release v1.0.0 of eclipse-score/reference_integration
-# (known_good.json: score_communication 0.7.0, score_baselibs 0.3.0), reduced to what the
-# benchmark needs. scrample still pins the older v0.5.0-alpha set.
+# What the benchmark needs to build. When a new release of score_communication comes out,
+# tools/new_release.py changes the versions below and adds a line to tools/ab_versions.txt.
 module(
     name = "score_pingpong_bench",
     version = "0.1.0",
 )
 
-# The versions below are the ones score_communication 0.7.0 resolves to. Declaring lower ones
-# would only produce "root module requires ... but got ..." warnings.
+# Not older than what score_communication asks for. That would only produce warnings such as
+# "root module requires ... but got ...".
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "rules_cc", version = "0.2.25")
 
@@ -36,7 +35,8 @@ python.toolchain(
 # Google Benchmark. The repo_name keeps the conventional @com_github_google_benchmark label.
 bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_google_benchmark")
 
-# Eclipse S-CORE. score_communication provides score::mw::com.
+# Eclipse S-CORE. score_communication provides score::mw::com. score_baselibs is the version of the
+# last S-CORE release, or a newer one if score_communication needs it.
 bazel_dep(name = "score_baselibs", version = "0.3.0")
 bazel_dep(name = "score_communication", version = "0.7.0")
 

@@ -215,7 +215,7 @@ So every round trip records on which CPU each side ran, and each row of the resu
 really changed the CPU.
 
 It turned out to matter. In one process that sleeps, the ping changes the CPU in more than 99 % of the round trips, but the pong
-in less than 1 %, on every machine of the published run. Recording thread ids instead of CPUs
+in less than 1 %, on every machine of that run. Recording thread ids instead of CPUs
 showed why: the worker thread that sends the pong finishes its handler, looks into the queue, and finds the
 notification it has just put there, while the second worker is still waking up. So it serves itself. One
 process needs one thread wake-up per round trip, two processes need two. That alone could explain most of

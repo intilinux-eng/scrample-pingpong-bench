@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Creates a GitHub release for every published run, with its raw files. So every run has an address that others can refer
+# to, and whoever watches the releases of this repository hears about new results.
+
+name: release
+on:
+  push:
+    branches: [main]
+    paths: ["site/data/raw/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Create the releases that are missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for folder in site/data/raw/*/; do
+            run="$(basename "${folder}")"
+            tag="results-${run}"
+            if gh release view "${tag}" > /dev/null 2>&1; then continue; fi
+            tools/publish_run.py --notes "${run}" > notes.md
+            tar --create --xz --directory=site/data/raw --file="${tag}.tar.xz" "${run}"
+            # The first line of the text is the title, the second one is empty.
+            gh release create "${tag}" "${tag}.tar.xz" --title "$(head --lines=1 notes.md)" \
+              --notes "$(tail --lines=+3 notes.md)"
+          done

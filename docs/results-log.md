@@ -2,8 +2,8 @@
 
 Every published run, newest first. A number without its context cannot be compared or trusted, so every entry says on which
 machines it was measured and links to the raw files. All runs are made in the same way, with the same script on machines with
-the same processor, so they can be compared with each other. [06](06-comparing-releases.md) explains the method and how to add
-a run.
+the same processor, so they can be compared with each other. [06](06-comparing-releases.md) explains the method and how a run
+gets here. Its raw files are also in a [release on GitHub](https://github.com/intilinux-eng/scrample-pingpong-bench/releases).
 
 How to read the numbers:
 
@@ -17,6 +17,7 @@ The [results page](https://intilinux-eng.github.io/scrample-pingpong-bench/) sho
 
 | | |
 |---|---|
+| Releases | v0.5.0-alpha: `score_communication` 0.1.1, `score_baselibs` 0.1.3; v0.10.0: 0.6.0 and 0.2.17; v1.0.0: 0.7.0 and 0.3.0 |
 | Commit | `0535d6d` |
 | Machines | 6 of GitHub's ARM64 machines: 4 CPUs, Arm Neoverse N2 |
 | Kernel | 7.0.0-1020-azure, isolated CPUs: none |

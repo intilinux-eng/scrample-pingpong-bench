@@ -18,7 +18,7 @@
 # Usage: tools/measure.sh <new folder>
 #
 # GitHub runs it on its ARM64 machines, see .github/workflows/measure.yml. It takes about 25 minutes.
-# docs/06-comparing-releases.md explains the method and how to publish a run.
+# docs/06-comparing-releases.md explains the method and how a run gets published.
 #
 # The folder gets:
 #   publish/    the result files without host name and paths. They belong into site/data/raw/
@@ -40,10 +40,10 @@ cd "$(dirname -- "${BASH_SOURCE[0]}")/.."
 # would not be like the others.
 unset "${!BENCH_@}"
 
-echo "=== Build every S-CORE release"
+echo "=== Build three releases of mw::com: the first one, the one before the newest, and the newest"
 tools/ab.py build
 
-echo "=== Question 1: did mw::com get faster? Every release, measured in turns"
+echo "=== Question 1: did mw::com get faster? All three, measured in turns"
 tools/ab.py run --out "${out}/measured/releases"
 
 # measure <tool> <mode> <reception> [Google Benchmark flags...], see run_benchmark.sh for the words

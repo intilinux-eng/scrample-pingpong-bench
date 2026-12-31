@@ -1,21 +1,42 @@
-# 06 Comparing S-CORE releases: how the published numbers are made
+# 06 Comparing releases: how the published numbers are made
 
 Is `score::mw::com` faster in the new release? Two runs and a look at both numbers do not answer that.
 Between two runs of the *same* program the median easily moves by a few percent: the machine is warmer,
-the memory is laid out differently, something else was running. This note explains how the releases are measured so that
-real differences can be told from noise, how to read the tables, and how to publish a new run.
+the memory is laid out differently, something else was running. This note explains what happens when a new release comes
+out, how the releases are measured so that real differences can be told from noise, and how to read the tables.
 
-| S-CORE release | `score_communication` | `score_baselibs` |
-|---|---|---|
-| v0.5.0-alpha | 0.1.1 | 0.1.3 |
-| v0.10.0 | 0.6.0 | 0.2.17 |
-| v1.0.0 | 0.7.0 | 0.3.0 |
+mw::com is part of the S-CORE module `score_communication`, so "release" means a release of that module here.
+[`tools/ab_versions.txt`](../tools/ab_versions.txt) has all that were measured, with the S-CORE releases that contain them.
+
+## When a new release comes out
+
+Nobody has to do anything. Every Monday the workflow [`measure`](../.github/workflows/measure.yml) goes through three steps:
+
+1. **Look.** [`tools/new_release.py`](../tools/new_release.py) asks the Bazel registry of S-CORE for a release that was not
+   measured yet. Usually there is none, and that was it. If there are several, they get their turn one after the other.
+2. **Measure.** Six of GitHub's ARM64 machines build the releases and measure them. That takes about half an hour.
+3. **Publish.** [`tools/publish_run.py`](../tools/publish_run.py) adds the raw files, calculates the data of the results page,
+   fills the new numbers into the README and writes an entry into the [results log](results-log.md). All this becomes a pull
+   request. If the repository does not allow workflows to open one, it becomes an issue with a link that does.
+
+Then a human reads it and merges it. That puts the results online, and the workflow
+[`release`](../.github/workflows/release.yml) keeps the raw files in a GitHub release.
+
+- **The numbers in the text change by themselves, the sentences do not.** So the tool knows what the sentences claim, for
+  example that the releases got faster. If the new numbers do not show that any more, the pull request says which sentence to
+  change (`unsupported_statements()` in [`tools/results_page.py`](../tools/results_page.py)).
+- **If it fails, there is an issue** with a link to the log, and a week later the workflow tries again. Most likely the new
+  release has changed something that the benchmark uses. Then the benchmark has to be adapted, so that it builds with the new
+  release and still with the older ones.
+- **It costs nothing.** GitHub's standard machines are free for public repositories. No account and no key is needed.
+- **GitHub stops looking after 60 days** without any activity in the repository. Merging a pull request is activity. To start
+  it again, open *Actions*, *measure*, and enable the workflow.
 
 ## One way for all published numbers
 
 Numbers can only be compared if they were made in the same way. So there is one way, and nothing else is published:
 
-- **One script**, [`tools/measure.sh`](../tools/measure.sh). It has no options. It builds every release, measures them in
+- **One script**, [`tools/measure.sh`](../tools/measure.sh). It has no options. It builds three releases, measures them in
   turns, and then runs all tests with the newest one and the same exchange without mw::com.
 - **One kind of machine**: GitHub's ARM64 machines with an Arm Neoverse N2 and 4 CPUs. GitHub also has some with a newer
   processor and does not let you choose. The [workflow](../.github/workflows/measure.yml) looks first and does not measure on
@@ -31,12 +52,17 @@ round trips mean nothing.
 
 `tools/ab.py` does the comparison. `tools/measure.sh` uses it with its default settings.
 
+**Three releases.** A run measures the newest release, the one before it, and the first one, 0.1.1. The one before shows what
+the newest has changed. The first one connects all runs: every release was compared with it, on the same machine and at the
+same time. That is what the chart with all releases on the results page is made of. Times in microseconds from different runs
+do not belong into one chart, because one run may simply have got slower machines.
+
 **Same benchmark for every release.** `tools/ab_versions.txt` names, for each release, the commit of this
 repository that pins it. `build` takes the Bazel files from there and `src/benchmark/` from the working
 tree. Otherwise a change in the benchmark would look like a change in the middleware.
 
 **Alternated rounds.** Every round measures each release once, and the order changes from round to round:
-A B C, then B C A, then C A B, then the same backwards. After six rounds each of three releases has been in
+A B C, then B C A, then C A B, then the same backwards. After six rounds each of the three releases has been in
 each position twice and has followed each other one twice. A machine that slowly warms up slows all of them
 down equally. Measuring all of A and then all of B would blame B for it. A run has twelve rounds.
 
@@ -56,12 +82,12 @@ invent one more often than the 5 % that a 95 % interval allows.
 ## Reading the tables
 
 ```text
-| Benchmark | Payload | v0.5.0-alpha | v0.10.0 | v1.0.0 |
+| Benchmark | Payload | 0.1.1 | 0.6.0 | 0.7.0 |
 | NoFill | 64 B | 25.16 µs | −9.7 % (−12.7 … −6.5) | −7.8 % (−12.7 … −2.5) |
 ```
 
-This is from machine 1 of the published run, two processes that sleep. The reference is given in microseconds, the others
-as a change against it: v0.10.0 is 9.7 % faster, and the data are compatible with anything from 6.5 % to 12.7 %. `≈` means
+This is from machine 1 of the run of 30 December 2026, two processes that sleep. The reference is given in microseconds, the
+others as a change against it: 0.6.0 is 9.7 % faster, and the data are compatible with anything from 6.5 % to 12.7 %. `≈` means
 that zero lies inside the interval: **no difference was shown.** That is not the same as "they are equal". The width of the
 interval says how large a difference could still be hiding.
 
@@ -78,9 +104,9 @@ The configurations separate the layers of the middleware:
 - **Two processes, sleeping:** the same, plus the notification that wakes up the other process. If it changes by the same
   number of *microseconds* as polling did, the notification itself has not changed.
 
-In the published run, from v0.5.0-alpha to v1.0.0, all machines together:
+In the run of 30 December 2026, from 0.1.1 to 0.7.0, all machines together:
 
-| Round trip | v0.5.0-alpha | v1.0.0 | Saved | Change |
+| Round trip | 0.1.1 | 0.7.0 | Saved | Change |
 |---|---|---|---|---|
 | Two processes, polling | 2.29 µs | 1.04 µs | 1.2 µs | −54.4 % (−55.4 … −53.4) |
 | Two processes, sleeping | 24.7 µs | 23.5 µs | 1.2 µs | −7.3 % (−10.4 … −4.0) |
@@ -97,40 +123,23 @@ tools/ab.py compare site/data/raw/2026-12-30/machine-1/releases.json --metric tu
 
 `turnaround` is `Allocate()` plus a header, without any communication. `send_call` is how long `Send()` keeps the sender busy.
 
-## Measure
+## Starting it by hand
 
-**Start it.** On GitHub open *Actions*, *measure*, *Run workflow*. Or give a pull request the label `measure`. To repeat it
-there, take the label off and put it on again. It takes about half an hour and costs nothing in a public repository, so it
-works in a fork too. The tables are in the summary of the run. A machine with another processor says "Not measured" and
-stops at once. If fewer than three machines have measured, start it again.
+On GitHub open *Actions*, *measure*, *Run workflow*. This looks for a new release right away. Tick *Measure even if there is no
+new release* to measure the same ones again, for example after a change in the benchmark. The results become a pull request
+against the branch that you choose there. A machine with another processor says "Not measured" and stops at once.
 
-**Publish it.** `gh` is the command-line tool of GitHub:
+It works in a fork too. There you have to enable the workflows first, under *Actions*.
+
+The same without the workflow, from the results of machines that have run `tools/measure.sh`:
 
 ```bash
-run=…                                    # the number in the address of the run's page
-raw=site/data/raw/$(date +%F)
-
-# 1. The raw files of all machines, numbered from 1
-gh run download "$run" --dir "ab/runs/$run"
-number=0
-for machine in "ab/runs/$run"/machine-*; do
-  number=$((number + 1))
-  mkdir -p "$raw/machine-$number"
-  cp "$machine"/publish/*.json "$raw/machine-$number/"
-done
-
-# 2. The data of the results page. This also prints the entry for docs/results-log.md
-tools/results_page.py "$raw"/machine-* --out site/data/results.json
+tools/new_release.py --use 0.8.0            # only for a new release: changes MODULE.bazel and tools/ab_versions.txt
+tools/publish_run.py ab/runs/<folder>       # a folder with the results in machine-1, machine-2, ...
 ```
 
-3. Open `site/index.html` in a browser. All numbers on the page come from the data, but the sentences around them do not. Read
-   them once and check that they are still true.
-4. Put the printed entry at the top of the [results log](results-log.md) and add what you observed.
-5. In the README, replace the table with the results by the first table of the entry. Check the table "How it was tested" and
-   the sentences too.
-
-**A new S-CORE release.** Update `MODULE.bazel`, check that the benchmark still builds, and add a line to
-`tools/ab_versions.txt`. Then measure.
+If you change a sentence or a calculation, `tools/results_page.py` makes the data of the page and the numbers in the README
+again. A test compares them with the raw files, so nobody can change a number by hand without being noticed.
 
 ## Trying something out on your own machine
 
@@ -138,7 +147,7 @@ The same tools run on any Linux machine. That is good for checking an idea quick
 only. Such numbers stay with you: they do not belong next to the published ones.
 
 ```bash
-tools/ab.py build                                       # compile every release in tools/ab_versions.txt into ab/bin/
+tools/ab.py build                                       # compile the three releases into ab/bin/
 tools/ab.py run --config split-polling --rounds 6       # measure them in turns
 tools/ab.py compare ab/runs/<time>                      # tables with confidence intervals
 ```
@@ -149,7 +158,7 @@ tools/ab.py compare ab/runs/<time>                      # tables with confidence
 - **Test the setup first** by giving the same executable two names, with `--binary a=<path> --binary b=<path>`. If that shows a
   clear pattern of differences, the machine is not ready. [04](04-linux-realtime-tuning.md) says how to prepare it.
 - `--binary` also compares two releases directly, or a release with your own change.
-- **On ARM64, v0.5.0-alpha needs help**, because its `score_baselibs` links an x86-64 `libacl` on every machine. The workflow
+- **On ARM64, release 0.1.1 needs help**, because its `score_baselibs` links an x86-64 `libacl` on every machine. The workflow
   takes care of it. On your own machine install `libacl1-dev` and let Bazel use that one instead:
 
   ```bash

@@ -11,28 +11,34 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Makes the data file of the results page from the published result files.
+"""Calculates everything that the results page and the README show, from the raw files of all published runs.
 
-    tools/results_page.py site/data/raw/<date>/machine-* --out site/data/results.json
+    tools/results_page.py    write site/data/results.json, the same as results.js, and the numbers in README.md
 
-Every folder has the files that tools/measure.sh has written into publish/ on one machine:
+Every run has a folder in site/data/raw/ that is named after its date. In it is a folder for each machine, with the
+files that tools/measure.sh has written into publish/ there:
 
-    releases.json                 every S-CORE release, measured in turns
+    releases.json                 three releases, measured in turns
     mwcom_*.json, baseline_*.json all tests with the newest release, and the same exchange without mw::com
 
-The page only draws. Every number on it is calculated here, and none is typed by hand. The script also prints the
-entry for docs/results-log.md. Its first table is the one in README.md.
+No measured number on the page or in the README is typed by hand. The sentences around the numbers are. What they rely
+on is in unsupported_statements(). tools/publish_run.py adds a run.
 """
 
 import argparse
+import calendar
 import json
 import math
+import re
 import statistics
 import sys
 from pathlib import Path
 
 import ab
 import summarise_results
+
+DATA = ab.ROOT / "site" / "data"
+README = ab.ROOT / "README.md"
 
 # The comparison of the releases uses this test only: it sends a message without touching the payload, so nothing but
 # the transfer is measured.
@@ -68,24 +74,33 @@ def interval(changes: list[float]) -> list[float]:
     return [round(value, 6) for value in ab.confidence_interval(changes)]
 
 
-# --- condensing -------------------------------------------------------------------------------------
+# --- one machine ------------------------------------------------------------------------------------
 
 
-def condense_releases(path: Path) -> dict:
-    """What the page shows about one releases.json.
+def load_releases(path: Path) -> tuple[list[str], list[dict]]:
+    """The releases and the results of a releases.json, with the versions of score_communication as their names.
 
-    {"split-polling": {"v1.0.0": {"p50": [µs for each size], "p50_all": µs, "p50_change": [mean, low, high],
-                                  "p50_step": [mean, low, high], ... the same for p99}}}
+    The first published run used the names of the S-CORE releases instead, such as v1.0.0.
+    """
+    names, results = ab.load(path)
+    versions = {result["release"]: result["context"]["score_communication"] for result in results}
+    renamed = [{**result, "release": versions[result["release"]]} for result in results]
+    return [versions[name] for name in names], renamed
+
+
+def condense_releases(releases: list[str], results: list[dict]) -> dict:
+    """What the page shows about the releases.json of one machine.
+
+    {"split-polling": {"0.8.0": {"p50": [µs for each size], "p50_all": µs, "p50_change": [mean, low, high],
+                                 "p50_step": [mean, low, high], ... the same for p99}}}
 
     A change is measured against the first release, a step against the release before. Both are fractions (-0.5 is half
     the time) with their 95 % confidence interval. The first release has neither.
     """
-    releases, results = ab.load(path)
-
     def change(values_by_size: list[dict], before: str, after: str) -> list[float]:
         changes = ab.change_over_all_sizes(values_by_size, before, after)
         if len(changes) < 3:
-            raise SystemExit(f"{path}: too few rounds have both {before} and {after}, measure longer")
+            raise SystemExit(f"too few rounds have both {before} and {after}, measure longer")
         return interval(list(changes.values()))
 
     condensed: dict = {}
@@ -123,22 +138,25 @@ def condense_tests(paths: list[Path]) -> dict:
     return condensed
 
 
-def condense_machine(folder: Path, page_folder: Path) -> dict:
+def condense_machine(folder: Path) -> dict:
     """Everything the page says about one machine."""
     others = sorted(path for path in folder.glob("*.json") if path.name != "releases.json")
-    releases, results = ab.load(folder / "releases.json")
+    releases, results = load_releases(folder / "releases.json")
     # Any result describes the machine. One of the newest release also names the commit and the versions.
     context = next(result["context"] for result in results if result["release"] == releases[-1])
     return {
-        # Files of the page are addressed relative to the data file.
-        "raw": [path.relative_to(page_folder).as_posix() for path in [folder / "releases.json", *others]],
+        # Links of the page start from the folder data/, which has raw/, and in it a folder for the run.
+        "raw": [Path("raw", *path.parts[-3:]).as_posix() for path in [folder / "releases.json", *others]],
         "context": {key: context[key] for key in MACHINE_CONTEXT if key in context},
         # Not the same for all configurations: polling does not use the real-time scheduler, see run_benchmark.sh.
         "scheduler": {result["configuration"]: result["context"]["scheduler"] for result in results},
         "fewest_round_trips": int(min(row["samples"] for result in results for row in result["benchmarks"])),
-        "releases": condense_releases(folder / "releases.json"),
+        "releases": condense_releases(releases, results),
         "tests": condense_tests(others),
     }
+
+
+# --- one run ----------------------------------------------------------------------------------------
 
 
 def middle(values: list):
@@ -166,19 +184,21 @@ def condense_all_machines(machines: list[dict]) -> dict:
     return combined
 
 
-def condense(folders: list[Path], page_folder: Path) -> dict:
-    """The whole data file. Refuses machines that cannot be compared with each other."""
+def condense_run(run: Path) -> dict:
+    """What the page shows about the run in this folder. Refuses machines that cannot be compared with each other."""
+    folders = sorted(run.glob("machine-*"), key=lambda folder: int(folder.name.removeprefix("machine-")))
     if len(folders) < FEWEST_MACHINES:
-        raise SystemExit(f"{len(folders)} machines are not enough, at least {FEWEST_MACHINES} are needed")
-    releases, results = ab.load(folders[0] / "releases.json")
-    machines = [condense_machine(folder, page_folder) for folder in folders]
+        raise SystemExit(f"{run}: {len(folders)} machines are not enough, at least {FEWEST_MACHINES} are needed")
+    machines = [condense_machine(folder) for folder in folders]
     for key in SAME_EVERYWHERE:
         values = {str(machine["context"].get(key)) for machine in machines}
         if len(values) > 1:
-            raise SystemExit(f"these results do not belong together, {key} differs: {', '.join(sorted(values))}")
+            raise SystemExit(f"{run}: these results do not belong together, {key} differs: {', '.join(sorted(values))}")
+    releases, results = load_releases(folders[0] / "releases.json")
     return {
         "date": results[0]["context"]["date"][:10],
         "releases": releases,
+        "baselibs": {result["release"]: result["context"]["score_baselibs"] for result in results},
         "rounds": max(result["round"] for result in results),
         "sizes": [{"bytes": size, "label": summarise_results.size_label(size)}
                   for size in sorted(int(row["payload_bytes"]) for row in results[0]["benchmarks"]
@@ -188,18 +208,65 @@ def condense(folders: list[Path], page_folder: Path) -> dict:
     }
 
 
-# --- text for docs/results-log.md and README.md -----------------------------------------------------
+# --- all runs ---------------------------------------------------------------------------------------
+
+
+def history(runs: list[dict], s_core: dict[str, str]) -> list[dict]:
+    """How every release that was ever measured compares with the first one, oldest release first.
+
+    A run measures three releases only. But the first one is always among them, so every machine of every run has
+    compared its releases with the same one. That is why machines of different runs can be counted together here: every
+    machine that has measured a release counts as one observation.
+
+    Times in microseconds of different runs cannot be compared like this. One run may simply have got slower machines.
+    """
+    first = runs[0]["releases"][0]
+    changes: dict = {}  # {release: {configuration: [one logarithm for each machine]}}
+    dates: dict = {}  # {release: when it was measured for the first time}
+    for run in runs:
+        if run["releases"][0] != first:
+            raise SystemExit(f"the run of {run['date']} compares with {run['releases'][0]} and not with {first}")
+        for release in run["releases"]:
+            dates.setdefault(release, run["date"])
+        for machine in run["machines"]:
+            for configuration, by_release in machine["releases"].items():
+                for release, entry in by_release.items():
+                    if "p50_change" in entry:
+                        changes.setdefault(release, {}).setdefault(configuration, []).append(
+                            math.log1p(entry["p50_change"][0]))
+    entries = [{"release": first, "s_core": s_core.get(first, ""), "measured": dates[first],
+                "machines": sum(len(run["machines"]) for run in runs), "change": {}}]
+    for release in sorted(changes, key=lambda version: [int(number) for number in version.split(".")]):
+        by_configuration = changes[release]
+        entries.append({"release": release, "s_core": s_core.get(release, ""), "measured": dates[release],
+                        "machines": max(map(len, by_configuration.values())),
+                        "change": {name: interval(values) for name, values in by_configuration.items()}})
+    return entries
+
+
+# --- numbers in the text ----------------------------------------------------------------------------
+
+
+def us(value: float) -> str:
+    """Three digits say enough: 1.04 µs, 23.5 µs, 631 µs. The space between number and unit does not break."""
+    return f"{value:.{0 if value >= 100 else 1 if value >= 10 else 2}f}\u00a0µs"
+
+
+def in_words(count: int) -> str:
+    """6 becomes "six", as one writes it in a sentence."""
+    words = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+    return words[count] if count < len(words) else str(count)
 
 
 def percent_range(fractions: list[float]) -> str:
     """The smallest and the largest change of all machines: "−9.1 … −7.8 %"."""
-    low, high = (f"{100.0 * value:+.1f}".replace("-", "−") for value in (min(fractions), max(fractions)))
+    low, high = ab.signed(min(fractions)), ab.signed(max(fractions))
     return f"{low} %" if low == high else f"{low} … {high} %"
 
 
 def summary(page: dict) -> str:
-    """One table for all machines together: the median of their times, and the range of their changes."""
-    newest = page["releases"][-1]
+    """One table for all machines of a run together: the median of their times, and the range of their changes."""
+    first, *_, newest = page["releases"]
     rows = []
     for configuration, by_release in page["all_machines"]["releases"].items():
         name = ab.CONFIGURATIONS[configuration]
@@ -211,58 +278,157 @@ def summary(page: dict) -> str:
                                     for machine in page["machines"]]),
                      f"{without:.{digits}f} µs"])
     return "\n".join(summarise_results.markdown_table(
-        ["Round trip", *page["releases"], f"change to {newest}", "without mw::com"], rows))
+        ["Round trip", *page["releases"], f"{newest} against {first}", "without mw::com"], rows)).rstrip()
 
 
-def log_entry(page: dict, page_folder: Path) -> str:
-    """The entry for docs/results-log.md, except for what only a human can write: the observations."""
-    first, *others = page["releases"]
-    machines, context = page["machines"], page["machines"][0]["context"]
-    kernels = sorted({machine["context"]["kernel"] for machine in machines})
-    fewest = min(machine["fewest_round_trips"] for machine in machines)
-    facts = {
-        "Commit": f"`{context['commit']}`",
-        "Machines": f"{len(machines)} of GitHub's ARM64 machines: {context['num_cpus']} CPUs, {context['cpu_model']}",
-        "Kernel": f"{', '.join(kernels)}, isolated CPUs: {context['cpus_isolated']}",
-        "Compiler": f"{context['compiler']}, `-c opt`",
-        "Scheduler": "; ".join(f"{ab.CONFIGURATIONS[configuration]}: {scheduler}"
-                               for configuration, scheduler in machines[0]["scheduler"].items()),
-        "Method": f"`tools/measure.sh`: {page['rounds']} rounds, at least {fewest:,} round trips for every value",
-        "Raw data": ", ".join(f"[machine {number}]({(page_folder / machine['raw'][0]).parent.as_posix()})"
-                              for number, machine in enumerate(machines, start=1)),
+def step_in_words(step: list[float]) -> str:
+    """The change from one release to the next: "2.0 % faster", or "no difference shown" if zero is in the interval."""
+    mean, low, high = step
+    if low <= 0.0 <= high:
+        return "no difference shown"
+    return f"{100.0 * abs(mean):.1f} % {'faster' if mean < 0 else 'slower'}"
+
+
+def newest_step(page: dict) -> str:
+    """What the newest release has changed, for a sentence that starts with "The newest one, compared with ...:"."""
+    newest = page["releases"][-1]
+    where = {"single-handler": "in one process that sleeps", "split-handler": "in two processes that sleep",
+             "split-polling": "in two processes that poll"}
+    places: dict = {}  # {"no difference shown": ["in one process that sleeps", ...]}
+    for configuration, by_release in page["all_machines"]["releases"].items():
+        places.setdefault(step_in_words(by_release[newest]["p50_step"]), []).append(where[configuration])
+    if list(places) == ["no difference shown"]:
+        return "no difference shown, neither when sleeping nor when polling"
+    return ", ".join(f"{change} {' and '.join(names)}" for change, names in places.items())
+
+
+def s_core_names(page: dict) -> str:
+    """Which S-CORE release contains which of the releases on the page, as a sentence without the full stop."""
+    names = {entry["release"]: entry["s_core"] for entry in page["history"]}
+    newest = page["releases"][-1]
+    contained = [f"{names[release]} contains {release}" for release in page["releases"] if names[release]]
+    return "S-CORE " + ", ".join(contained) + ("" if names[newest] else f", and {newest} is newer")
+
+
+def key_figures(page: dict) -> dict[str, float]:
+    """The numbers in µs that the text of the page and of the README is about, for the newest release."""
+    first, *_, newest = page["releases"]
+    times, tests = page["all_machines"]["releases"], page["all_machines"]["tests"]
+    sleeping, polling = times["split-handler"], times["split-polling"]
+    without = tests["two processes, sleeping"]
+    figures = {
+        "sleeping": sleeping[newest]["p50_all"],
+        "polling": polling[newest]["p50_all"],
+        "copying": without["BM_PingPong_FullEcho"]["p50"][-1],
+        "socket": without["BM_Baseline_UnixSocket"]["p50"][0],
+        "futex": without["BM_Baseline_Futex"]["p50"][0],
+        "saved-single": times["single-handler"][first]["p50_all"] - times["single-handler"][newest]["p50_all"],
+        "saved-split": sleeping[first]["p50_all"] - sleeping[newest]["p50_all"],
+        "saved-polling": polling[first]["p50_all"] - polling[newest]["p50_all"],
     }
-    lines = [f"## {page['date']}, {len(machines)} × {context['cpu_model']}", "", "| | |", "|---|---|"]
-    lines += [f"| {name} | {value} |" for name, value in facts.items()]
-    lines += ["", "All machines together: the median of their times, and the range of their changes.", ""]
-    lines += [summary(page)]
-    lines += [f"Each machine on its own, with the change against {first} and its 95 % confidence interval. In the last",
-              "row every machine counts as one observation.", ""]
-    for configuration in machines[0]["releases"]:
-        rows = []
-        for name, machine in [*enumerate(machines, start=1), ("all", page["all_machines"])]:
-            reference, *newer = (machine["releases"][configuration][release] for release in page["releases"])
-            rows.append([str(name), f"{reference['p50_all']:.2f} µs"] +
-                        [f"{entry['p50_all']:.2f} µs, {ab.describe_interval(entry['p50_change'])}" for entry in newer])
-        lines += [f"**{ab.CONFIGURATIONS[configuration].capitalize()}**", ""]
-        lines += summarise_results.markdown_table(["Machine", first, *others], rows)
-    return "\n".join(lines)
+    return {**figures, "added": figures["sleeping"] - figures["socket"]}
+
+
+def spread(page: dict) -> float:
+    """By how much the slowest message size differs from the fastest one, with the newest release: 0.01 is 1 %."""
+    newest = page["releases"][-1]
+    sizes = [page["all_machines"]["releases"][name][newest]["p50"] for name in ("split-handler", "split-polling")]
+    return max(max(times) / min(times) - 1.0 for times in sizes)
+
+
+def unsupported_statements(page: dict) -> list[str]:
+    """What the typed sentences of the page and of the README claim, but the numbers of the newest run do not show.
+
+    The list is empty as long as all is well. If it is not, someone has to change the text. publish_run.py says so.
+    """
+    newest = page["releases"][-1]
+    figures = key_figures(page)
+    saved = [figures[name] for name in ("saved-single", "saved-split", "saved-polling")]
+    statements = {
+        "A big message takes as long as a small one.": spread(page) < 0.05,
+        "Waking up takes much longer than the message.": figures["sleeping"] > 10.0 * figures["polling"],
+        "Most of the wake-up is Linux, mw::com adds only a few microseconds.":
+            figures["added"] < min(10.0, figures["socket"]),
+        "A futex is quicker than the socket that mw::com uses.": figures["futex"] < figures["socket"],
+        "The releases got faster since the first one.":
+            all(by_release[newest]["p50_change"][2] < 0.0 for by_release in page["all_machines"]["releases"].values()),
+        "In microseconds, sleeping and polling have gained about the same.": 0.0 < max(saved) < 2.0 * min(saved),
+    }
+    return [statement for statement, is_true in statements.items() if not is_true]
+
+
+def text_values(page: dict) -> dict[str, str]:
+    """Everything that is filled into the text of the page and of the README, by name."""
+    first, newest, before = page["releases"][0], page["releases"][-1], page["releases"][-2]
+    figures = key_figures(page)
+    saved = [figures[name] for name in ("saved-single", "saved-split", "saved-polling")]
+    context = page["machines"][0]["context"]
+    kernels = sorted({".".join(machine["context"]["kernel"].split(".")[:2]) for machine in page["machines"]})
+    count = len(page["machines"])
+    year, month, day = (int(part) for part in page["date"].split("-"))
+    trips = min(machine["fewest_round_trips"] for machine in page["machines"]) // 1000 * 1000
+    return {
+        **{name: us(value) for name, value in figures.items()},
+        "first": first, "before": before, "newest": newest,
+        "newest-step": newest_step(page),
+        "s-core": s_core_names(page),
+        "saved": f"{min(saved):.1f} to {max(saved):.1f}\u00a0µs",
+        "spread": f"{math.ceil(100.0 * spread(page))}\u00a0%",
+        "times-slower": str(int(figures["sleeping"] / figures["polling"])),
+        "results": f"\n\n{summary(page)}\n\n",
+        "count": str(count),
+        "machines": in_words(count),
+        "cpu": context["cpu_model"],
+        "kernel": " and ".join(kernels),
+        "compiler": ".".join(context["compiler"].split(".")[:2]),
+        "commit": context["commit"],
+        "rounds": str(page["rounds"]),
+        "trips": f"{trips:,}".replace(",", "\u00a0"),
+        "date": f"{day} {calendar.month_name[month]} {year}",
+    }
+
+
+def fill_in(text: str, values: dict[str, str]) -> str:
+    """The text with new values between the marks <!--=name--> and <!--/-->. GitHub does not show the marks."""
+    def new_value(marked: re.Match) -> str:
+        if marked["name"] not in values:
+            raise SystemExit(f"the text asks for a value '{marked['name']}', which does not exist")
+        return f"<!--={marked['name']}-->{values[marked['name']]}<!--/-->".replace("\u00a0", " ")
+
+    return re.sub(r"<!--=(?P<name>[\w-]+)-->.*?<!--/-->", new_value, text, flags=re.DOTALL)
+
+
+# --- files ------------------------------------------------------------------------------------------
+
+
+def calculate(raw: Path, last: str | None = None) -> dict:
+    """The content of the data file: the newest run, the history over all runs, and the values for the text.
+
+    With `last`, the name of a run, it is what the file had in it before the later runs came.
+    """
+    folders = sorted(path for path in raw.iterdir() if path.is_dir() and (last is None or path.name <= last))
+    runs = [condense_run(folder) for folder in folders]
+    page = runs[-1]
+    page["history"] = history(runs, {release.label: release.s_core for release in ab.read_versions()})
+    page["text"] = text_values(page)
+    return page
+
+
+def write(page: dict) -> None:
+    """Writes the data file of the page, and the numbers in the README."""
+    text = json.dumps(page, indent=1, ensure_ascii=False)
+    (DATA / "results.json").write_text(text + "\n", encoding="utf-8")
+    # The same data as a script, so that the page also works when it is opened as a file.
+    (DATA / "results.js").write_text(f"window.RESULTS = {text};\n", encoding="utf-8")
+    README.write_text(fill_in(README.read_text(encoding="utf-8"), page["text"]), encoding="utf-8")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("folder", type=Path, nargs="+", help="the published files of one machine")
-    parser.add_argument("--out", type=Path, required=True, help="data file of the page, next to the folder raw/")
-    args = parser.parse_args()
-
-    page = condense(args.folder, args.out.parent)
-    text = json.dumps(page, indent=1)
-    args.out.write_text(text + "\n", encoding="utf-8")
-    # The same data as a script, so that the page also works when it is opened as a file.
-    script = args.out.with_suffix(".js")
-    script.write_text(f"window.RESULTS = {text};\n", encoding="utf-8")
-    print(f"wrote {args.out} and {script}", file=sys.stderr)
-    # The links in the log start from docs/, the folder next to site/.
-    print(log_entry(page, Path("..") / args.out.parent))
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+    page = calculate(DATA / "raw")
+    write(page)
+    for statement in unsupported_statements(page):
+        summarise_results.warn(f"the text says something that the numbers do not show: {statement}")
     return 0
 
 

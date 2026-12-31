@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How long does a message take with score::mw::com?</title>
-<meta name="description" content="Round-trip times of score::mw::com, the middleware of Eclipse S-CORE, on ARM64, for three releases, explained in plain words.">
+<meta name="description" content="Round-trip times of score::mw::com, the middleware of Eclipse S-CORE, on ARM64, release by release, explained in plain words.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="How long does a message take with score::mw::com?">
-<meta property="og:description" content="Round-trip times of the middleware of Eclipse S-CORE on ARM64, for three releases, explained in plain words.">
+<meta property="og:description" content="Round-trip times of the middleware of Eclipse S-CORE on ARM64, release by release, explained in plain words.">
 <meta property="og:url" content="https://intilinux-eng.github.io/scrample-pingpong-bench/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 5h9M8 2l3 3-3 3M14 11H5M8 8l-3 3 3 3' fill='none' stroke='%232a78d6' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -16,16 +16,17 @@
 <main>
 
 <!--
-  No measured number in the text of this page is typed by hand. <b data-value="..."> is filled in by the script at the end,
-  from data/results.js. That file is written by tools/results_page.py, from the raw files in data/raw/. The sentences around
-  the numbers are typed, so read them again after every new run.
+  No measured number in the text of this page is typed by hand. The script at the end fills in <b data-value="...">, from
+  data/results.js. That file is written by tools/results_page.py, from the raw files in data/raw/. The sentences around the
+  numbers are typed. What they rely on is checked with every new run, see unsupported_statements() in that tool. So whoever
+  writes a new claim here adds it there.
 -->
 
 <header>
   <h1>How long does a message take with score::mw::com?</h1>
   <p class="lede"><code>score::mw::com</code> carries messages from one program to another. It is part of
   <a href="https://github.com/eclipse-score">Eclipse S-CORE</a>, an open-source platform for car computers. This page
-  shows how long a message and its answer take on ARM64 processors, and what changed over three releases.</p>
+  shows how long a message and its answer take on ARM64 processors, and what changed from release to release.</p>
 </header>
 
 <div class="tiles" id="tiles" aria-label="The results in short"></div>
@@ -57,13 +58,15 @@ two processes, each direction takes about half of it.</p>
   much sooner, but it keeps one CPU core busy all the time.</li>
 </ul>
 <p>Every test repeats the round trip many thousand times. The page shows the <strong>median</strong>: half of the round
-trips were faster, half were slower. <span data-value="Machines"></span> equal machines with an <span data-value="cpu"></span>
-did all of this at the same time. The charts and the text show the middle one of their results. Section 4 has all of them.</p>
+trips were faster, half were slower. All of this was done by <span data-value="machines"></span> equal machines with an
+<span data-value="cpu"></span>. The charts and the text show the middle one of their results. Section 4 has all of them.</p>
+<p>mw::com comes with the S-CORE module <a href="https://github.com/eclipse-score/communication">communication</a>. A number
+like <span data-value="newest"></span> on this page is a release of that module. <span data-value="s-core"></span>.</p>
 
 <h2>1. A big message takes as long as a small one</h2>
 <div class="card">
   <p class="chart-title">Round trip by message size</p>
-  <p class="chart-sub">Two processes, S-CORE <span data-value="newest"></span>, median. Each line up is ten times more.</p>
+  <p class="chart-sub">Two processes, release <span data-value="newest"></span>, median. Each line up is ten times more.</p>
   <div class="legend" id="legend-size"></div>
   <div class="plot" id="plot-size"></div>
   <details><summary>Show the numbers as a table</summary><div class="table-wrap" id="table-size"></div></details>
@@ -83,7 +86,7 @@ belongs to the application, and no middleware can do it for free.</p>
 Linux offers to wake up another program or to share a variable with it.</p>
 <div class="card" id="bars-origin">
   <p class="chart-title">Round trip with and without mw::com</p>
-  <p class="chart-sub">Two processes, S-CORE <span data-value="newest"></span>, median. The two groups have different scales.</p>
+  <p class="chart-sub">Two processes, release <span data-value="newest"></span>, median. The two groups have different scales.</p>
 </div>
 <ul>
   <li><strong>Sleeping:</strong> the wake-up call alone takes <b data-value="socket"></b>, because Linux has to wake up a
@@ -96,19 +99,21 @@ Linux offers to wake up another program or to share a variable with it.</p>
 <p>So whoever needs short times should first ask how the program waits, and only then which middleware it uses.</p>
 
 <h2>3. The releases got faster</h2>
-<div class="card" id="bars-releases">
-  <p class="chart-title">Round trip by S-CORE release</p>
-  <p class="chart-sub">Median, average over all message sizes. Each group has its own scale.</p>
+<div class="card">
+  <p class="chart-title">Time for a round trip, compared with release <span data-value="first"></span></p>
+  <p class="chart-sub">Every release measured so far. Median, average over all message sizes.</p>
+  <div class="trends" id="trends"></div>
+  <details><summary>Show the numbers as a table</summary><div class="table-wrap" id="table-history"></div></details>
 </div>
-<p>From <span data-value="oldest"></span> to <span data-value="newest"></span> a round trip became shorter by
+<p>From <span data-value="first"></span> to <span data-value="newest"></span> a round trip became shorter by
 <b data-value="saved-polling"></b> when polling, and by <b data-value="saved-single"></b> and <b data-value="saved-split"></b>
 when sleeping, in one process and in two. In microseconds the three are close to each other. In percent they are far apart,
 because sleeping takes so much longer anyway.</p>
-<p>Most of this came with <span data-value="previous"></span>. The step from there to <span data-value="newest"></span> is
-small. It shows when the programs poll and in one process that sleeps, but not in two. The tables in section 4 have both.</p>
+<p><strong>The newest release,</strong> <span data-value="newest"></span>, compared with <span data-value="before"></span>:
+<span data-value="newest-step"></span>.</p>
 <div class="lesson"><span class="tag">What this tells</span>
 <p>The wake-up call hardly changed. Most of the time was saved in the part that all three have in common: how mw::com finds
-its way through the shared memory. In v0.5.0-alpha it worked out every address anew, from a so-called offset pointer. Later
+its way through the shared memory. Release 0.1.1 worked out every address anew, from a so-called offset pointer. Later
 releases remember where things are. The <a href="https://github.com/intilinux-eng/scrample-pingpong-bench/blob/main/docs/05-lola-internals.md#receiving">notes
 on LoLa</a>, the part of mw::com that does this, have the details.</p></div>
 
@@ -121,6 +126,9 @@ rounds, and the order changed from round to round. If the machine was slow for a
 <p>The numbers in brackets are the <strong>95 % confidence interval</strong>: the range in which the true value most likely
 lies. A ≈ means that zero is inside, so no difference was shown. The last row takes all machines together, and each of them
 counts once.</p>
+<p>Every run measures the newest release together with the one before it and with <span data-value="first"></span>. So every
+release in section 3 was compared with <span data-value="first"></span> on the same machine and at the same time, no matter
+when it came out.</p>
 <p><strong>The times in microseconds: only as a rough guide.</strong> These are virtual machines that share a computer with
 others. On your board the times will be different.</p>
 <p><strong>The slowest case: no.</strong> For a brake, the worst round trip counts and not the typical one. To find it you
@@ -128,9 +136,11 @@ need a computer that does nothing else, prepared for real time, and hours of mea
 
 <h2>5. All numbers, and how to repeat them</h2>
 <p>All numbers here are made in the same way: one script, run by GitHub on its ARM64 machines, and only on those with the same
-processor. So a new run can be compared with this one. Anyone can start it in a copy of the
-<a href="https://github.com/intilinux-eng/scrample-pingpong-bench">repository</a>: <em>Actions</em>, <em>measure</em>, <em>Run
-workflow</em>. It takes about half an hour and costs nothing in a public repository. The
+processor. When a new release comes out, that happens by itself. Every run is in the
+<a href="https://github.com/intilinux-eng/scrample-pingpong-bench/blob/main/docs/results-log.md">results log</a>, and its raw
+files are in a <a href="https://github.com/intilinux-eng/scrample-pingpong-bench/releases">release on GitHub</a>.</p>
+<p>Anyone can repeat it in a copy of the <a href="https://github.com/intilinux-eng/scrample-pingpong-bench">repository</a>. It
+takes about half an hour and costs nothing. The
 <a href="https://github.com/intilinux-eng/scrample-pingpong-bench/blob/main/docs/06-comparing-releases.md">notes on the
 method</a> explain every step.</p>
 <div class="choice">Machine <div class="seg" role="group" aria-label="Machine for the tables" id="seg-machines"></div></div>
@@ -161,10 +171,9 @@ method</a> explain every step.</p>
 
   // -0.514 -> "−51.4 %", with a real minus sign.
   function percent(fraction) {
-    return (fraction < 0 ? "−" : "+") + Math.abs(100 * fraction).toFixed(1) + "\u00a0%";
+    var digits = Math.abs(100 * fraction).toFixed(1);
+    return (digits === "0.0" ? "" : fraction < 0 ? "−" : "+") + digits + "\u00a0%";
   }
-  // 6 -> "six", as one writes it in a sentence.
-  function inWords(n) { return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || n; }
   // [mean, low, high] -> "−51.4 % (−52.6 … −50.2)", with a ≈ in front if zero lies between low and high.
   function interval(change) {
     var range = change.slice(1).map(function (v) { return percent(v).replace("\u00a0%", ""); });
@@ -172,11 +181,10 @@ method</a> explain every step.</p>
   }
 
   function render(data) {
-    var releases = data.releases, oldest = releases[0], newest = releases[releases.length - 1];
+    var releases = data.releases, first = releases[0], newest = releases[releases.length - 1];
     // The charts and the text use all machines together. The tables in sections 4 and 5 have each of them.
     var together = data.all_machines;
     var polling = together.releases["split-polling"], split = together.releases["split-handler"];
-    var single = together.releases["single-handler"];
     var labels = data.sizes.map(function (s) { return s.label; });
     // The same exchange without mw::com. It has no payload, so there is one value only.
     var linux = {
@@ -186,18 +194,8 @@ method</a> explain every step.</p>
     };
 
     // --- Numbers in the text ---------------------------------------------------------------
-    function saved(configuration) { return us(configuration[oldest].p50_all - configuration[newest].p50_all); }
-    var machines = inWords(data.machines.length), context = data.machines[0].context;
-    var values = {
-      oldest: oldest, newest: newest, previous: releases[releases.length - 2], rounds: data.rounds, date: data.date,
-      commit: context.commit, cpu: context.cpu_model,
-      machines: machines, Machines: String(machines).charAt(0).toUpperCase() + String(machines).slice(1),
-      socket: us(linux.socket), futex: us(linux.futex), added: us(split[newest].p50_all - linux.socket),
-      polling: us(polling[newest].p50_all),
-      "saved-polling": saved(polling), "saved-single": saved(single), "saved-split": saved(split)
-    };
     document.querySelectorAll("[data-value]").forEach(function (node) {
-      node.textContent = values[node.getAttribute("data-value")];
+      node.textContent = data.text[node.getAttribute("data-value")];
     });
 
     // --- The results in short --------------------------------------------------------------
@@ -208,11 +206,10 @@ method</a> explain every step.</p>
       h("div", value, d).className = "value";
       h("div", sub, d).className = "sub";
     }
-    var sizes = split[newest].p50, fastest = Math.min.apply(null, sizes), slowest = Math.max.apply(null, sizes);
-    tile("Programs that sleep", us(split[newest].p50_all), "there and back, S-CORE " + newest);
-    tile("Programs that keep polling", us(polling[newest].p50_all), "there and back, S-CORE " + newest);
-    tile("10\u00a0MiB instead of 64\u00a0B", "same time", "all sizes are within " + (100 * (slowest / fastest - 1)).toFixed(0) + " % of each other");
-    tile("Since " + oldest, percent(polling[newest].p50_change[0]), "polling. Sleeping: " + percent(split[newest].p50_change[0]));
+    tile("Programs that sleep", data.text.sleeping, "there and back, release " + newest);
+    tile("Programs that keep polling", data.text.polling, "there and back, release " + newest);
+    tile("10\u00a0MiB instead of 64\u00a0B", "same time", "all sizes are within " + data.text.spread + " of each other");
+    tile("Since release " + first, percent(polling[newest].p50_change[0]), "polling. Sleeping: " + percent(split[newest].p50_change[0]));
 
     // --- 1. Size -----------------------------------------------------------------------------
     var bySize = [
@@ -248,15 +245,41 @@ method</a> explain every step.</p>
     ]);
 
     // --- 3. Releases -------------------------------------------------------------------------
-    var releaseBars = document.getElementById("bars-releases");
-    CONFIGURATIONS.forEach(function (configuration) {
-      var results = together.releases[configuration.key];
-      PingPong.bars(releaseBars, configuration.name, releases.map(function (release) {
-        var change = results[release].p50_change;
-        return { label: release, value: results[release].p50_all, context: release !== newest,
-          detail: change ? interval(change) + " against " + oldest : "the reference" };
-      }));
+    // One small chart for each configuration, with all releases that were ever measured. In one chart together, the two
+    // lines for sleeping would cover each other.
+    var latest = data.history[data.history.length - 1];
+    CONFIGURATIONS.map(function (configuration) {
+      var panel = h("div", null, document.getElementById("trends")), key = configuration.key;
+      panel.className = "trend";
+      var head = h("div", null, panel);
+      head.className = "trend-head";
+      h("div", configuration.name, head).className = "trend-name";
+      h("div", percent(latest.change[key][0]), head).className = "trend-change";
+      var plot = h("div", null, panel);
+      plot.className = "plot";
+      var points = data.history.map(function (entry) {
+        var change = entry.change[key];
+        if (!change) return { label: entry.release, sub: entry.s_core, value: 1, low: 1, high: 1, lines: ["100\u00a0%"] };
+        return { label: entry.release, sub: entry.s_core, value: 1 + change[0], low: 1 + change[1], high: 1 + change[2],
+          lines: [interval(change), "compared with " + first + " on " + entry.machines + " machines"] };
+      });
+      return function () {
+        PingPong.trend(plot, { points: points, color: key === "split-polling" ? "--series-3" : "--series-1",
+          aria: configuration.name + ", compared with " + first + ": " + points.map(function (p) {
+            return p.label + " " + Math.round(100 * p.value) + " %";
+          }).join(", ") });
+      };
+    }).forEach(function (draw, i) {  // only now, because each chart is narrower when the others are there
+      draw();
+      PingPong.redrawOnResize(document.getElementById("trends").children[i].lastChild, draw);
     });
+    PingPong.table(document.getElementById("table-history"), "Change against " + first + ", with the 95 % confidence interval",
+      ["Release", "S-CORE", "machines"].concat(CONFIGURATIONS.map(function (c) { return c.name; })),
+      data.history.map(function (entry) {
+        return [entry.release, entry.s_core || "–", String(entry.machines)].concat(CONFIGURATIONS.map(function (c) {
+          return entry.change[c.key] ? interval(entry.change[c.key]) : "100\u00a0%";
+        }));
+      }));
 
     // --- 4. All machines ---------------------------------------------------------------------
     function machineTable(id, caption, field) {
@@ -270,8 +293,8 @@ method</a> explain every step.</p>
         ["Machine"].concat(CONFIGURATIONS.map(function (c) { return c.name; })),
         data.machines.map(function (m, i) { return row(String(i + 1), m); }).concat([row("all", together)]));
     }
-    machineTable("table-change", "The whole way, from " + oldest + " to " + newest, "p50_change");
-    machineTable("table-step", "The last step only, from " + values.previous + " to " + newest, "p50_step");
+    machineTable("table-change", "The whole way, from " + first + " to " + newest, "p50_change");
+    machineTable("table-step", "The last step only, from " + data.text.before + " to " + newest, "p50_step");
 
     // --- 5. All numbers ----------------------------------------------------------------------
     var names = data.machines.map(function (m, i) { return String(i + 1); });
