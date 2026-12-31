@@ -42,19 +42,25 @@ def newest_change(page: dict) -> str:
     return "\n".join(summarise_results.markdown_table(["Round trip", f"{newest} against {before}", "in words"], rows))
 
 
+def subject(page: dict) -> str:
+    """What a run is about, for titles: the newest release, or from which one to which one if it has many of them."""
+    first, *_, newest = page["all_releases"]
+    return f"communication {newest}" if len(page["all_releases"]) <= 3 else f"communication {first} to {newest}"
+
+
 def every_release(page: dict) -> str:
     """All releases of a run that has more of them than the other tables show. Empty for the usual run with three."""
     if len(page["all_releases"]) <= len(page["releases"]):
         return ""
     first, *others = page["this_run"]
-    tables = []
-    for key, title in (("change", f"against {first['release']}"), ("step", "against the release before")):
+    columns = {name: words.capitalize() for name, words in ab.CONFIGURATIONS.items() if name in others[0]["change"]}
+    lines = []
+    for key, title in (("change", f"All {len(page['all_releases'])} releases of this run, against {first['release']}:"),
+                       ("step", "What each release has changed, against the one before it:")):
         rows = [[f"{entry['release']}{f' (S-CORE {name})' if (name := entry['s_core']) else ''}",
-                 *(ab.describe_interval(entry[key][configuration]) for configuration in ab.CONFIGURATIONS
-                   if configuration in entry[key])] for entry in others]
-        columns = [name for configuration, name in ab.CONFIGURATIONS.items() if configuration in others[0][key]]
-        tables += summarise_results.markdown_table(["Release", *(f"{name}, {title}" for name in columns)], rows)
-    return "\n".join(["Every release of this run, all machines together:", "", *tables, ""])
+                 *(ab.describe_interval(entry[key][configuration]) for configuration in columns)] for entry in others]
+        lines += [title, "", *summarise_results.markdown_table(["Release", *columns.values()], rows)]
+    return "\n".join([*lines, ""])
 
 
 def explanation(page: dict) -> str:
@@ -68,9 +74,10 @@ def explanation(page: dict) -> str:
 def pull_request(page: dict, run_url: str | None) -> str:
     """Title and text of the pull request with this run."""
     newest = page["releases"][-1]
-    is_new = any(entry["release"] == newest and entry["measured"] == page["date"] for entry in page["history"])
-    if is_new:
-        title = f"Results for communication {newest}"
+    title = f"Results for {subject(page)}"
+    if len(page["all_releases"]) > len(page["releases"]):
+        reason = "One run with all these releases shows which of them has changed what."
+    elif newest in page["new_releases"]:
         reason = f"communication {newest} is out, and this is how it compares."
     else:
         title = f"New results of {page['date']}"
@@ -92,7 +99,7 @@ def pull_request(page: dict, run_url: str | None) -> str:
 
 def notes(page: dict, run: str) -> str:
     """Title and text of the GitHub release with the raw files of this run."""
-    title = f"communication {page['releases'][-1]}, measured on {page['text']['date']}"
+    title = f"{subject(page)}, measured on {page['text']['date']}"
     more = (f"The [results page]({PAGE_URL}) explains all this with charts. The attached archive has everything that "
             f"was measured. It is the same as `site/data/raw/{run}` in the repository.")
     return "\n".join([title, "", newest_change(page), results_page.summary(page), "", explanation(page), "",
@@ -120,7 +127,7 @@ def log_entry(page: dict, run: str, run_url: str | None) -> str:
         "Raw data": ", ".join(f"[machine {number}](../site/data/raw/{run}/machine-{number})"
                               for number in range(1, len(machines) + 1)),
     }
-    lines = [f"## {page['date']}, {len(machines)} × {context['cpu_model']}: communication {others[-1]}", "",
+    lines = [f"## {page['date']}, {len(machines)} × {context['cpu_model']}: {subject(page)}", "",
              "| | |", "|---|---|", *(f"| {name} | {value} |" for name, value in facts.items()), "",
              every_release(page) + "What the newest release has changed, all machines together:", "",
              newest_change(page), "The median of the times of all machines, and the range of their changes:", "",

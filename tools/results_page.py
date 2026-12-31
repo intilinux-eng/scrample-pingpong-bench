@@ -445,8 +445,10 @@ def calculate(raw: Path, last: str | None = None) -> dict:
     s_core = {release.label: release.s_core for release in ab.read_versions()}
     page["history"] = history(runs, s_core)
     page["text"] = text_values(page)
-    # What this run alone says about all its releases is for the results log and not for the page.
+    # For tools/publish_run.py and not for the page: what this run alone says about all its releases, and which of them
+    # no earlier run has measured.
     page["this_run"] = history([page], s_core)
+    page["new_releases"] = sorted(set(page["all_releases"]).difference(*(run["all_releases"] for run in runs[:-1])))
     for machine in page["machines"]:
         del machine["changes"]
     return page
@@ -454,7 +456,7 @@ def calculate(raw: Path, last: str | None = None) -> dict:
 
 def page_data(page: dict) -> dict:
     """The part of calculate() that the page needs."""
-    return {key: value for key, value in page.items() if key not in ("all_releases", "this_run")}
+    return {key: value for key, value in page.items() if key not in ("all_releases", "this_run", "new_releases")}
 
 
 def write(page: dict) -> None:
