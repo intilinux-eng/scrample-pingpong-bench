@@ -22,7 +22,7 @@ messages from 64 B to 10 MiB. Every new release is measured automatically and co
 <!--/-->
 
 Numbers like <!--=newest-->0.8.0<!--/--> are releases of [`communication`](https://github.com/eclipse-score/communication), the
-S-CORE module with mw::com. <!--=s-core-->S-CORE v0.5.0-alpha contains 0.1.1, v1.0.0 contains 0.7.0<!--/-->.
+S-CORE module with mw::com. <!--=s-core-->S-CORE v0.5.0-alpha contains 0.1.1, v1.0.0 contains 0.7.0, and 0.8.0 is newer<!--/-->.
 
 - **The size does not matter.** 10 MiB take as long as 64 B, within <!--=spread-->1 %<!--/-->. mw::com does not send the data,
   it only says where in shared memory it is. An application that writes 10 MiB and copies them back needs
@@ -30,7 +30,7 @@ S-CORE module with mw::com. <!--=s-core-->S-CORE v0.5.0-alpha contains 0.1.1, v1
 - **Waking up takes longer than the message.** Programs that sleep need more than <!--=times-slower-->21<!--/--> times as long
   as programs that poll. Most of that is Linux, mw::com adds only <!--=added-->4.55 µs<!--/-->.
 - **The releases got faster,** by <!--=saved-->1.2 to 2.0 µs<!--/--> for a round trip since 0.1.1.
-- **The newest one,** <!--=newest-->0.8.0<!--/-->, compared with <!--=before-->0.7.0<!--/-->: <!--=newest-step-->0.7 % faster in one process that sleeps, no difference shown in two processes that sleep, no difference shown in two processes that poll<!--/-->.
+- **The newest one,** <!--=newest-->0.8.0<!--/-->, compared with <!--=before-->0.7.0<!--/-->: <!--=newest-step-->0.7 % faster in one process that sleeps, no difference shown in two processes that sleep and in two processes that poll<!--/-->.
 
 The times are medians. **Sleeping:** the receiver does nothing until Linux wakes it up. **Polling:** it looks for a message all
 the time, which keeps a CPU busy. **In percent:** the smallest and the largest change on a machine. **Without mw::com:** the

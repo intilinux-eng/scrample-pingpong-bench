@@ -30,7 +30,7 @@ What the newest release has changed, all machines together:
 | Round trip | 0.8.0 against 0.7.0 | in words |
 |---|---|---|
 | One process, sleeping | −0.7 % (−1.1 … −0.3) | 0.7 % faster |
-| Two processes, sleeping | ≈ −0.0 % (−0.8 … +0.7) | no difference shown |
+| Two processes, sleeping | ≈ 0.0 % (−0.8 … +0.7) | no difference shown |
 | Two processes, polling | ≈ +0.2 % (−3.3 … +3.8) | no difference shown |
 
 The median of the times of all machines, and the range of their changes:
@@ -76,6 +76,13 @@ row every machine counts as one observation.
 | 4 | 2.24 µs | 1.04 µs, −54.0 % (−55.8 … −52.2) | 1.06 µs, −52.6 % (−55.0 … −50.0) |
 | 5 | 2.30 µs | 1.05 µs, −53.7 % (−55.7 … −51.6) | 1.06 µs, −53.5 % (−56.0 … −50.9) |
 | all | 2.30 µs | 1.05 µs, −53.9 % (−55.1 … −52.7) | 1.06 µs, −53.8 % (−55.3 … −52.4) |
+
+### Observations
+
+- **0.8.0 is as fast as 0.7.0.** The only difference is 0.1 µs in one process that sleeps. It is tiny, but four of the five
+  machines show it on their own.
+- **This run confirms the one before.** Here 0.7.0 needs 7.1, 6.9 and 53.9 % less time than 0.1.1, in the order of the tables.
+  On 30 December, on other machines, it was 8.3, 7.3 and 54.4 %.
 
 ## 2026-12-30, 6 × Arm Neoverse N2: S-CORE v1.0.0, v0.10.0 and v0.5.0-alpha
 
