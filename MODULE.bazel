@@ -39,10 +39,10 @@ bazel_dep(name = "google_benchmark", version = "1.9.5", repo_name = "com_github_
 # last S-CORE release, or a newer one if score_communication needs it.
 bazel_dep(name = "score_baselibs", version = "0.2.5")
 # Not a release, but one commit of score_communication.
-bazel_dep(name = "score_communication", version = "406aaef0")
+bazel_dep(name = "score_communication", version = "8aa05cde")
 git_override(
     module_name = "score_communication",
-    commit = "406aaef064f6baf8a6a09bfb3523e75bdaced916",
+    commit = "8aa05cdeef5a5231c76b7d2360a452213f1e21ed",
     remote = "https://github.com/eclipse-score/communication.git",
 )
 
