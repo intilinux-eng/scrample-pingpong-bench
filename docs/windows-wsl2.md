@@ -105,7 +105,7 @@ bazel run --config=host -c opt //src/benchmark:ipc_baseline_bench -- --benchmark
 
 WSL 2 is a virtual machine: Windows decides when its CPUs actually get to run. So the numbers you get there tell you that the
 benchmark works, not how fast `mw::com` is. That's fine for writing code and checking changes. For numbers to compare, use the
-workflow that makes the published ones ([06](06-comparing-releases.md#measure)).
+workflow that makes the published ones ([06](06-comparing-releases.md#starting-it-by-hand)).
 
 ## With Docker instead
 

@@ -11,13 +11,14 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
-"""Compares S-CORE releases: builds each one, measures them in alternation, and says which differences are real.
+"""Compares releases of mw::com: builds each one, measures them in alternation, and says which differences are real.
 
-    tools/ab.py build                       compile every release in tools/ab_versions.txt into ab/bin/
+    tools/ab.py build                       compile three releases of tools/ab_versions.txt into ab/bin/
     tools/ab.py run                         measure them in alternated rounds, results in ab/runs/<time>/
     tools/ab.py compare ab/runs/<time>      print tables with confidence intervals
 
-docs/06-comparing-releases.md explains the method and how to read the tables.
+The three are the first release of the list, the newest one and the one before it. docs/06-comparing-releases.md
+explains the method and how to read the tables.
 """
 
 import argparse
@@ -33,6 +34,7 @@ import sys
 import tarfile
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import summarise_results
 
@@ -66,13 +68,32 @@ def check_label(label: str) -> str:
     return label
 
 
-def read_versions() -> list[tuple[str, str]]:
-    """The releases to compare: (label, commit of this repository that uses it). The first one is the reference."""
+class Release(NamedTuple):
+    """A line of tools/ab_versions.txt."""
+
+    label: str  # the version of score_communication
+    commit: str  # of this repository, or "." for the working tree
+    s_core: str = ""  # the S-CORE release that contains this version, if there is one
+
+
+def read_versions() -> list[Release]:
+    """All releases of tools/ab_versions.txt, oldest first."""
     lines = (line.split("#")[0].split() for line in VERSIONS_FILE.read_text(encoding="utf-8").splitlines())
     versions = [words for words in lines if words]
-    if any(len(words) != 2 for words in versions):
-        raise SystemExit(f"{VERSIONS_FILE}: every line needs a label and a commit")
-    return [(check_label(label), commit) for label, commit in versions]
+    if any(len(words) not in (2, 3) for words in versions):
+        raise SystemExit(f"{VERSIONS_FILE}: every line needs a version and a commit, and may name an S-CORE release")
+    return [Release(check_label(words[0]), *words[1:]) for words in versions]
+
+
+def releases_to_measure() -> list[Release]:
+    """The first release, the one before the newest, and the newest. The first one is the reference.
+
+    A run would take longer with every release if it measured all of them. These three are enough. The one before the
+    newest shows what the newest has changed. And because the first one is in every run, all runs can be compared
+    through it, see history() in tools/results_page.py.
+    """
+    versions = read_versions()
+    return versions if len(versions) <= 3 else [versions[0], *versions[-2:]]
 
 
 def pinned_version(module_file: str, module: str) -> str:
@@ -104,12 +125,16 @@ def prepare_sources(label: str, commit: str) -> Path:
 
 
 def build(_args: argparse.Namespace) -> None:
-    """Compiles the benchmark once for every release. ab/bin/<label>/ gets the executable and what it was made from."""
+    """Compiles the benchmark once for each release. ab/bin/<label>/ gets the executable and what it was made from."""
     harness = git("rev-parse", "--short", "HEAD").decode().strip()
     if git("status", "--porcelain", "--", str(BENCHMARK_DIR)):
         harness += "-modified"
-    for label, commit in read_versions():
+    for label, commit, _ in releases_to_measure():
         tree = prepare_sources(label, commit)
+        module_file = (tree / "MODULE.bazel").read_text(encoding="utf-8")
+        context = {"commit": harness, **{module: pinned_version(module_file, module) for module in S_CORE_MODULES}}
+        if label != context["score_communication"]:
+            raise SystemExit(f"{VERSIONS_FILE}: {commit} is not {label}, but {context['score_communication']}")
         print(f">> building {label} in {tree}", flush=True)
         subprocess.run(["bazel", "build", "-c", "opt", "--config=host", f"//{BENCHMARK_DIR}:{TARGET}"],
                        cwd=tree, check=True)
@@ -118,8 +143,6 @@ def build(_args: argparse.Namespace) -> None:
         binary = folder / TARGET
         binary.unlink(missing_ok=True)  # Bazel's outputs are read-only, and so is a copy of one
         shutil.copy2(tree / "bazel-bin" / BENCHMARK_DIR / TARGET, binary)
-        module_file = (tree / "MODULE.bazel").read_text(encoding="utf-8")
-        context = {"commit": harness, **{module: pinned_version(module_file, module) for module in S_CORE_MODULES}}
         (folder / "context.json").write_text(json.dumps(context, indent=1) + "\n", encoding="utf-8")
         print(f">> {binary}: {context}", flush=True)
 
@@ -149,7 +172,7 @@ def find_binaries(given: list[str] | None) -> dict[str, Path]:
         if any(not (label and path) for label, _, path in pairs):
             raise SystemExit("--binary needs <label>=<path>")
         return {check_label(label): Path(path).resolve() for label, _, path in pairs}
-    return {label: AB / "bin" / label / TARGET for label, _ in read_versions()}
+    return {release.label: AB / "bin" / release.label / TARGET for release in releases_to_measure()}
 
 
 def wait_until_idle(limit_s: float) -> None:
@@ -364,7 +387,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
 
-    command = commands.add_parser("build", help="compile every release in tools/ab_versions.txt")
+    command = commands.add_parser("build", help="compile three releases of tools/ab_versions.txt")
     command.set_defaults(function=build)
 
     command = commands.add_parser("run", help="measure the releases in alternated rounds")

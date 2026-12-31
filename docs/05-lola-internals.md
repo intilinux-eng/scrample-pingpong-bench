@@ -76,9 +76,9 @@ benchmark with polling, which leaves only the data path, shows where the time we
 | 0.6.0 | v0.10.0 | 2 % | 38 % |
 | 0.7.0 | v1.0.0 | 0 % | 42 % |
 
-(The profile was taken on x86-64. It shows shares, not times.) The published run on ARM64 fits: from v0.5.0-alpha to v1.0.0 a round trip got
-1.2 µs shorter in two processes, no matter whether they poll or sleep, and 1.6 µs shorter in one process. So the data path got
-faster, and the wake-up did not.
+(The profile was taken on x86-64. It shows shares, not times.) The [run of 30 December 2026](results-log.md) on ARM64 fits:
+from 0.1.1 to 0.7.0 a round trip got 1.2 µs shorter in two processes, no matter whether they poll or sleep, and 1.6 µs shorter
+in one process. So the data path got faster, and the wake-up did not.
 [06](06-comparing-releases.md#finding-out-where-a-difference-comes-from) compares the configurations.
 
 ### It is not a queue

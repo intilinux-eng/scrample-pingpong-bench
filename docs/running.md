@@ -108,7 +108,7 @@ does not tell it, and Google Benchmark then prints the BogoMIPS value of Linux i
   root ("Unable to offer ..."). `run_benchmark.sh` removes them.
 - **After a crash, the next run with more subscribers fails once** with "no pong received during the handshake", and the one
   after that works. The subscribers start first and find what the crashed Master has left behind. From then on they are fine,
-  but the Reflector is never notified. It happens with all three S-CORE releases, and the cause is not known yet.
+  but the Reflector is never notified. It happens with S-CORE v0.5.0-alpha, v0.10.0 and v1.0.0, and the cause is not known yet.
 - **A segmentation fault of the Master after the Reflector has crashed.** That is Google Benchmark 1.9.5, which does not expect
   that all measurements of a test fail. The first error message is the one to look at.
 - **`--role=listener` by hand** needs a manifest with its own `"applicationID"` for each process. Otherwise mw::com takes it for
@@ -120,7 +120,8 @@ does not tell it, and Google Benchmark then prints the BogoMIPS value of Linux i
 
 ## Versions
 
-The code builds against S-CORE v1.0.0 (`score_communication` 0.7.0, `score_baselibs` 0.3.0). It is tested with GCC 13 on
+`MODULE.bazel` has the newest release of `score_communication` that was measured. The code also builds against the older ones in
+[`tools/ab_versions.txt`](../tools/ab_versions.txt), which names the S-CORE releases too. It is tested with GCC 13 on
 Ubuntu 24.04, by the CI on x86-64 and ARM64, and with GCC 15 on Ubuntu 26.10. Always build with `--config=host`: it sets flags
 that the S-CORE modules need, and without it the build fails.
 

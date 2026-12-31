@@ -13,6 +13,25 @@ are in the [results log](docs/results-log.md).
 - **Upstream.** [eclipse-score/scrample](https://github.com/eclipse-score/scrample) still uses S-CORE v0.5.0-alpha. The plan is
   to ask on the S-CORE channels whether it is still maintained, and then to offer the update and the fixes found here.
 
+## 2026-12-31
+
+### Added
+
+- **New releases are measured automatically.** Every Monday the workflow `measure` looks for a new release of
+  `score_communication`, measures it on six ARM64 machines and opens a pull request with the results.
+  [docs/06](docs/06-comparing-releases.md#when-a-new-release-comes-out) explains the steps. New tools: `tools/new_release.py`
+  finds the release and switches to it, `tools/publish_run.py` adds a run to the page, the README and the results log.
+- The results page has a chart with every release that was ever measured.
+- A [GitHub release](https://github.com/intilinux-eng/scrample-pingpong-bench/releases) for every run, with its raw files.
+- A test compares all published numbers with the raw files, and the text with what the numbers show.
+
+### Changed
+
+- The releases are called by the version of `score_communication`, the module with mw::com, for example 0.7.0. Until now it was
+  the name of the S-CORE release, v1.0.0. But new versions of the module come out before there is an S-CORE release with them.
+- A run measures three releases: the first one, the one before the newest, and the newest.
+- The label `measure` does not start a measurement any more. *Run workflow* works for every branch.
+
 ## 2026-12-30
 
 ### Added

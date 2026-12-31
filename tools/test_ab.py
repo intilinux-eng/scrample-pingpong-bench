@@ -181,22 +181,30 @@ class Build(unittest.TestCase):
             commit("0.7.0", "current benchmark")
             (root / "user.bazelrc").write_text("build --jobs=2\n", encoding="utf-8")  # local, not in the history
             with mock.patch.object(ab, "ROOT", root), mock.patch.object(ab, "AB", root / "ab"):
-                tree = ab.prepare_sources("v0.5.0-alpha", old)
-                self.assertEqual(ab.prepare_sources("v1.0.0", "."), root)
+                tree = ab.prepare_sources("0.1.1", old)
+                self.assertEqual(ab.prepare_sources("0.7.0", "."), root)
             module_file = (tree / "MODULE.bazel").read_text(encoding="utf-8")
             self.assertEqual(ab.pinned_version(module_file, "score_communication"), "0.1.1")
             self.assertEqual((tree / "src" / "benchmark" / "bench.cpp").read_text(encoding="utf-8"),
                              "current benchmark")
             self.assertEqual((tree / "user.bazelrc").read_text(encoding="utf-8"), "build --jobs=2\n")
 
-    def test_versions_file_is_readable(self):
-        versions = ab.read_versions()
-        self.assertGreaterEqual(len(versions), 2)
-        self.assertEqual(versions[-1][1], ".")
+    def test_versions_file_fits_the_working_tree(self):
+        newest = ab.read_versions()[-1]
+        module_file = (ab.ROOT / "MODULE.bazel").read_text(encoding="utf-8")
+        self.assertEqual((newest.label, newest.commit), (ab.pinned_version(module_file, "score_communication"), "."))
+
+    def test_a_run_takes_the_first_and_the_two_newest_releases(self):
+        def chosen(count: int) -> list[str]:
+            releases = [ab.Release(label, "abc1234") for label in "ABCDE"[:count]]
+            with mock.patch.object(ab, "read_versions", lambda: releases):
+                return [release.label for release in ab.releases_to_measure()]
+
+        self.assertEqual([chosen(count) for count in (2, 3, 5)], [["A", "B"], ["A", "B", "C"], ["A", "D", "E"]])
 
     def test_a_path_is_not_a_label(self):
         # prepare_sources() replaces the folder that carries the label.
-        self.assertEqual(ab.check_label("v0.5.0-alpha"), "v0.5.0-alpha")
+        self.assertEqual(ab.check_label("0.7.0"), "0.7.0")
         for label in ("..", ".", "/home/me", "a/b", "../x", "-x", "a,b", "a=b", ""):
             with self.assertRaises(SystemExit):
                 ab.check_label(label)

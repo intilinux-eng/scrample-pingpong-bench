@@ -162,6 +162,14 @@ caption { text-align: left; font-weight: 600; padding: 8px 0; color: var(--text-
 footer { margin-top: 56px; font-size: 0.85rem; color: var(--text-muted); }
 footer p { color: var(--text-muted); }
 
+/* One small chart for each way to wait (PingPong.trend in chart.js), side by side where there is room. */
+.trends { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; margin: 18px 0 6px; }
+.trend { min-width: 0; }
+.trend-name { font-size: 0.92rem; font-weight: 600; }
+.trend-change { font-size: 1.45rem; font-weight: 600; line-height: 1.25; margin-bottom: 8px; }
+.trend .tick text { font-variant-numeric: normal; }
+@media (max-width: 560px) { .trend-head { display: flex; justify-content: space-between; align-items: baseline; } }
+
 /* Bars (PingPong.bars in chart.js): a label, below it a bar with its value. */
 .bars { margin: 14px 0 4px; }
 .bars + .bars-title, .bars-title:not(:first-child) { margin-top: 22px; }

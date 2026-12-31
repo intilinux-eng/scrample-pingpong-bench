@@ -53,6 +53,37 @@ var PingPong = (function () {
     return ticks;
   }
 
+  // Lets the pointer and the keyboard (Tab, then the arrow keys) choose one of the points of a chart. `positions` has the
+  // x of each point in the picture, which is `width` wide. Calls show(number of the point) and hide().
+  function choosePoint(svg, area, width, positions, show, hide) {
+    var current = -1;
+    function choose(i) { current = i; show(i); }
+    area.addEventListener("pointermove", function (ev) {
+      var box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) / box.width * width, best = 0;
+      positions.forEach(function (p, i) { if (Math.abs(p - px) < Math.abs(positions[best] - px)) best = i; });
+      choose(best);
+    });
+    area.addEventListener("pointerleave", hide);
+    svg.addEventListener("focus", function () { choose(current < 0 ? 0 : current); });
+    svg.addEventListener("blur", hide);
+    svg.addEventListener("keydown", function (ev) {
+      if (ev.key === "ArrowRight") { choose(Math.min(positions.length - 1, current + 1)); ev.preventDefault(); }
+      if (ev.key === "ArrowLeft") { choose(Math.max(0, current - 1)); ev.preventDefault(); }
+      if (ev.key === "Escape") hide();
+    });
+  }
+
+  // Shows the box with the exact values next to the point (px, py) of a picture that is `width` wide in `container`.
+  function placeTooltip(tip, container, width, px, py) {
+    tip.style.display = "block";
+    var box = container.getBoundingClientRect(), scale = box.width / width;
+    var left = box.left + window.scrollX + px * scale + 12;
+    // To the left of the point if there is not enough room to the right of it.
+    if (left + tip.offsetWidth > window.scrollX + document.documentElement.clientWidth - 8) left -= tip.offsetWidth + 24;
+    tip.style.left = Math.max(8, left) + "px";
+    tip.style.top = (box.top + window.scrollY + py * scale) + "px";
+  }
+
   // ---------------------------------------------------------------------------------------
   // Line chart. The x positions are numbers, the y axis is logarithmic.
   //
@@ -134,9 +165,7 @@ var PingPong = (function () {
 
     // 4. The box with the exact values, for the pointer and for the keyboard (Tab, then the arrow keys).
     var hit = el("rect", { x: m.l - 20, y: m.t, width: iw + 40, height: ih, fill: "transparent" }, svg);
-    var current = -1;
     function show(idx) {
-      current = idx;
       var px = x(xs[idx]);
       cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
       tip.textContent = "";
@@ -149,31 +178,72 @@ var PingPong = (function () {
         h("b", us(s.values[idx]), row);
         h("span", s.short, row);
       });
-      tip.style.display = "block";
-      var box = container.getBoundingClientRect();
-      var scale = box.width / W;
-      var left = box.left + window.scrollX + px * scale + 12;
-      var tw = tip.offsetWidth;
-      if (left + tw > window.scrollX + document.documentElement.clientWidth - 8) left = box.left + window.scrollX + px * scale - tw - 12;
-      tip.style.left = Math.max(8, left) + "px";
-      tip.style.top = (box.top + window.scrollY + m.t * scale) + "px";
+      placeTooltip(tip, container, W, px, m.t);
     }
-    function hide() { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; current = -1; }
-    hit.addEventListener("pointermove", function (ev) {
-      var r = svg.getBoundingClientRect();
-      var vx = (ev.clientX - r.left) / r.width * W;
-      var best = 0;
-      xs.forEach(function (v, i) { if (Math.abs(x(v) - vx) < Math.abs(x(xs[best]) - vx)) best = i; });
-      show(best);
+    function hide() { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; }
+    choosePoint(svg, hit, W, xs.map(x), show, hide);
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Trend: how one value developed from release to release, compared with the first one, which is 100 %.
+  //
+  //   color    CSS variable of the line
+  //   points   [{label, sub, value, low, high, lines}], oldest first. `value` is 0.46 for 46 %, `low` and `high` are the
+  //            ends of its confidence interval. `sub` is written below the label where there is room, `lines` is the text
+  //            in the box with the exact values
+  //   aria     what a screen reader says
+  // ---------------------------------------------------------------------------------------
+  function trend(container, cfg) {
+    container.textContent = "";
+    var tip = document.getElementById("tooltip"), points = cfg.points;
+    var W = Math.max(200, Math.round(container.clientWidth || 280)), H = 164, m = { t: 10, r: 26, b: 40, l: 50 };
+    var iw = W - m.l - m.r, ih = H - m.t - m.b;
+    var svg = el("svg", { viewBox: "0 0 " + W + " " + H, role: "img", tabindex: "0", "aria-label": cfg.aria }, container);
+
+    // The axis starts at zero, so that half the time looks like half. It ends at 100 % or above the slowest release.
+    var top = Math.max(1, Math.ceil(10 * Math.max.apply(null, points.map(function (p) { return p.high; }))) / 10);
+    if (top <= 1.1) top = 1;
+    var y = function (v) { return m.t + ih - v / top * ih; };
+    var gap = iw / Math.max(1, points.length - 1);
+    var x = function (i) { return m.l + i * gap; };
+
+    var grid = el("g", { "class": "tick" }, svg);
+    [0, 0.5, 1].forEach(function (v) {
+      el("line", { x1: m.l - 6, x2: W - m.r + 10, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)" }, grid);
+      el("text", { x: m.l - 12, y: y(v) + 4, "text-anchor": "end" }, grid).textContent = 100 * v + "\u00a0%";
     });
-    hit.addEventListener("pointerleave", hide);
-    svg.addEventListener("focus", function () { show(current < 0 ? 0 : current); });
-    svg.addEventListener("blur", hide);
-    svg.addEventListener("keydown", function (ev) {
-      if (ev.key === "ArrowRight") { show(Math.min(xs.length - 1, current + 1)); ev.preventDefault(); }
-      if (ev.key === "ArrowLeft") { show(Math.max(0, current - 1)); ev.preventDefault(); }
-      if (ev.key === "Escape") hide();
+    // The newest release always has its label. Where the labels would touch, only every second, third, ... one stays.
+    var every = Math.ceil(44 / gap), last = points.length - 1;
+    points.forEach(function (p, i) {
+      if ((last - i) % every) return;
+      el("text", { x: x(i), y: H - 22, "text-anchor": "middle" }, grid).textContent = p.label;
+      if (p.sub && gap >= 72) el("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, grid).textContent = p.sub;
     });
+
+    el("path", { d: "M" + points.map(function (p, i) { return x(i).toFixed(1) + "," + y(p.value).toFixed(1); }).join("L"),
+      fill: "none", stroke: "var(" + cfg.color + ")", "stroke-width": 2, "stroke-linejoin": "round" }, svg);
+    var dots = points.map(function (p, i) {
+      // The interval is often smaller than the dot, and then only the dot is visible.
+      el("line", { x1: x(i), x2: x(i), y1: y(p.low), y2: y(p.high), stroke: "var(" + cfg.color + ")", "stroke-width": 2 }, svg);
+      return el("circle", { cx: x(i), cy: y(p.value), r: 4, fill: "var(" + cfg.color + ")", stroke: "var(--surface-1)",
+        "stroke-width": 2 }, svg);
+    });
+    el("text", { "class": "end-label", x: x(last), y: y(points[last].low) + 18, "text-anchor": "middle" }, svg)
+      .textContent = Math.round(100 * points[last].value) + "\u00a0%";
+
+    var area = el("rect", { x: 0, y: 0, width: W, height: H, fill: "transparent" }, svg);
+    function hide() {
+      dots.forEach(function (dot) { dot.setAttribute("r", 4); });
+      tip.style.display = "none";
+    }
+    choosePoint(svg, area, W, points.map(function (p, i) { return x(i); }), function (chosen) {
+      hide();
+      dots[chosen].setAttribute("r", 6);
+      tip.textContent = "";
+      h("div", points[chosen].label + (points[chosen].sub ? " in S-CORE " + points[chosen].sub : ""), tip).className = "tt-head";
+      points[chosen].lines.forEach(function (line, i) { h(i ? "div" : "b", line, tip); });
+      placeTooltip(tip, container, W, x(chosen), y(points[chosen].value));
+    }, hide);
   }
 
   // ---------------------------------------------------------------------------------------
@@ -280,6 +350,6 @@ var PingPong = (function () {
     });
   }
 
-  return { h: h, known: known, us: us, decades: decades, lineChart: lineChart, bars: bars, legend: legend, table: table,
+  return { h: h, us: us, decades: decades, lineChart: lineChart, trend: trend, bars: bars, legend: legend, table: table,
     buttons: buttons, redrawOnResize: redrawOnResize };
 })();

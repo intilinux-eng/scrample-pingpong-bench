@@ -11,23 +11,32 @@
 # SPDX-License-Identifier: Apache-2.0
 # *******************************************************************************
 
-# Measures on GitHub's ARM64 machines. All published results come from this workflow: the same script on machines with
-# the same processor, every time. docs/06-comparing-releases.md explains the method and how to publish a run.
+# Looks for a new release of mw::com every week, measures it on GitHub's ARM64 machines and opens a pull request with the
+# results. Nothing is published until someone merges that pull request.
+#
+# All published results come from this workflow: the same script on machines with the same processor, every time.
+# docs/06-comparing-releases.md explains the method.
+#
+# It costs nothing. GitHub's standard machines are free for public repositories, and no account or key of anyone is
+# needed: every workflow gets a token for its own repository.
 
 name: measure
 on:
-  # It takes half an hour, so it does not run by itself. Start it from the Actions page, or give a pull request the
-  # label "measure".
-  pull_request:
-    types: [labeled]
+  schedule:
+    - cron: "23 5 * * 1"  # Mondays, 5:23 UTC. On the hour GitHub is busy and starts workflows late
+  # By hand: Actions > measure > Run workflow. The results become a pull request against the branch that you choose there.
   workflow_dispatch:
+    inputs:
+      again:
+        description: Measure even if there is no new release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   # The processor that all published results come from: the Arm Neoverse N2. Most of GitHub's ARM64 machines have it.
@@ -36,10 +45,45 @@ env:
   REFERENCE_CPU_PART: "0xd49"
 
 jobs:
+  look:
+    name: is there a new release?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      # Without a branch for the results there is nothing to do. The release is empty if the same ones are measured again.
+      branch: ${{ steps.look.outputs.branch }}
+      release: ${{ steps.look.outputs.release }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Look
+        id: look
+        env:
+          AGAIN: ${{ inputs.again }}
+        run: |
+          release="$(tools/new_release.py)"
+          if [[ -n "${release}" ]]; then
+            branch="results/communication-${release}"
+          elif [[ "${AGAIN}" == "true" ]]; then
+            branch="results/$(date --utc +%F)"
+          else
+            echo "::notice::There is no new release."
+            exit 0
+          fi
+          # The branch appears with the results and stays until they are merged. No need to measure again until then.
+          if git ls-remote --exit-code --heads origin "refs/heads/${branch}" > /dev/null; then
+            echo "::notice::Measured already. The results are on the branch ${branch} and wait to be merged."
+            exit 0
+          fi
+          echo "::notice::Measuring ${release:-the same releases again}."
+          echo "branch=${branch}" >> "${GITHUB_OUTPUT}"
+          echo "release=${release}" >> "${GITHUB_OUTPUT}"
+
   measure:
-    # "labeled" is reported for every label, also for others than ours.
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'measure'
     name: machine ${{ matrix.machine }}
+    needs: look
+    if: needs.look.outputs.branch != ''
     strategy:
       # If one machine fails, the results of the others are still good.
       fail-fast: false
@@ -61,18 +105,23 @@ jobs:
             echo "::notice::Not measured. This processor is ${part}, the reference is ${REFERENCE_CPU_PART}."
           fi
 
-      # With the whole history, because the older releases are commits of this repository. For a pull request GitHub
-      # would check out a temporary merge commit, which nobody could find later. The results name their commit, so it
-      # has to be a real one.
+      # With the whole history, because the older releases are commits of this repository. Without the token, because what
+      # is built and run here comes from other projects, and none of it needs the token.
       - name: Checkout repository
         if: steps.cpu.outputs.reference
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
-      # v0.5.0-alpha links an x86-64 libacl on every machine. This makes it use the one of the system.
-      - name: Use the system's libacl for v0.5.0-alpha
+      - name: Switch to the new release
+        if: steps.cpu.outputs.reference && needs.look.outputs.release
+        env:
+          RELEASE: ${{ needs.look.outputs.release }}
+        run: tools/new_release.py --use "${RELEASE}"
+
+      # Release 0.1.1 links an x86-64 libacl on every machine. This makes it use the one of the system.
+      - name: Use the system's libacl for release 0.1.1
         if: steps.cpu.outputs.reference
         run: |
           sudo apt-get update --quiet
@@ -95,11 +144,85 @@ jobs:
           path: results/
           if-no-files-found: ignore
 
-      # The same files as text, for those who can read this log but not download from where GitHub stores artifacts.
-      # Paste the lines between the markers into:  base64 --decode | tar --extract --xz
-      - name: Print the files to publish as text
-        if: steps.cpu.outputs.reference
+  publish:
+    name: pull request with the results
+    needs: [look, measure]
+    # Also if a machine has failed, because the others may be enough. tools/publish_run.py counts them.
+    if: ${{ !cancelled() && needs.look.outputs.branch != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASE: ${{ github.ref_name }}
+      BRANCH: ${{ needs.look.outputs.branch }}
+      RELEASE: ${{ needs.look.outputs.release }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download the results of all machines
+        uses: actions/download-artifact@v8
+        with:
+          pattern: machine-*
+          path: ${{ runner.temp }}/measured
+
+      - name: Add them to the page, the README and the log
         run: |
-          echo "----- begin publish.tar.xz -----"
-          tar --create --xz --directory=results publish | base64 --wrap=160
-          echo "----- end publish.tar.xz -----"
+          if [[ -n "${RELEASE}" ]]; then tools/new_release.py --use "${RELEASE}"; fi
+          tools/publish_run.py "${RUNNER_TEMP}/measured" --run-url "${RUN_URL}" > "${RUNNER_TEMP}/text.md"
+          cat "${RUNNER_TEMP}/text.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Open the pull request
+        run: |
+          cd "${RUNNER_TEMP}"
+          # The first line of the text is the title, the second one is empty.
+          title="$(head --lines=1 text.md)"
+          tail --lines=+3 text.md > pull_request.md
+          cd "${GITHUB_WORKSPACE}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "${BRANCH}"
+          git add MODULE.bazel README.md docs/results-log.md site/data tools/ab_versions.txt
+          git commit --message "${title}"
+          git push origin "${BRANCH}"
+          if gh pr create --base "${BASE}" --head "${BRANCH}" --title "${title}" \
+            --body-file "${RUNNER_TEMP}/pull_request.md"; then exit 0; fi
+
+          # GitHub does not let a workflow open pull requests unless the owner allows it. An issue is always possible, and
+          # from there it takes one click.
+          link="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${BASE}...${BRANCH}?expand=1"
+          {
+            echo "**[Open the pull request](${link})** and merge it to publish these results."
+            echo
+            cat "${RUNNER_TEMP}/pull_request.md"
+            echo
+            echo "To get the pull request instead of this issue: *Settings*, *Actions*, *General*, *Allow GitHub Actions to" \
+              "create and approve pull requests*."
+          } > "${RUNNER_TEMP}/issue.md"
+          issue="$(gh issue create --title "${title}" --body-file "${RUNNER_TEMP}/issue.md")"
+          # GitHub copies the message of the only commit into the new pull request. This line closes the issue with it.
+          git commit --amend --message "${title}" --message "Closes #${issue##*/}"
+          git push --force origin "${BRANCH}"
+
+      # One issue is enough, also if it fails every week.
+      - name: Report that a new release could not be measured
+        if: failure() && needs.look.outputs.release
+        run: |
+          title="communication ${RELEASE} could not be measured"
+          known="$(gh issue list --state open --search "in:title \"${title}\"" --json number --jq length)"
+          if [[ "${known}" != "0" ]]; then exit 0; fi
+          gh issue create --title "${title}" --body "[This run](${RUN_URL}) has tried it and shows what went wrong.
+
+          - **The benchmark does not build or does not run.** The release has changed something that the benchmark uses.
+            \`tools/new_release.py --use ${RELEASE}\` switches a copy of the repository to it. The benchmark has to fit the
+            older releases in \`tools/ab_versions.txt\` too, because all are measured with the same code.
+          - **Too few machines had the reference processor.** Then there is nothing to do.
+
+          The workflow tries it again every week."
